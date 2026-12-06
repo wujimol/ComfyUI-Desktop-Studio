@@ -888,7 +888,13 @@
     renderAutocomplete();
   }
 
+  function escapeTagParens(tag) {
+    if (!tag || tag.startsWith("<lora:")) return tag;
+    return tag.replace(/\\([()])/g, "$1").replace(/([()])/g, "\\$1");
+  }
+
   function applyAutocomplete(tag) {
+    tag = escapeTagParens(tag);
     const ed = $("promptEditor");
     const pos = ed.selectionStart || ed.value.length;
     const before = ed.value.slice(0, pos);
