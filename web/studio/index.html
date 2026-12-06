@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Desktop Studio · ComfyUI</title>
+  <link rel="stylesheet" href="/studio/assets/style.css?v=1.0" />
+</head>
+<body>
+  <div id="studioApp">
+    <!-- Left Pane: Prompts + Generate + Params -->
+    <aside class="left-pane" id="leftPane">
+      <!-- Top Mode & Status Bar -->
+      <header class="left-header">
+        <div class="mode-pills">
+          <button class="mode-pill active" id="pillSplit" type="button">分体 (Anima/Flux)</button>
+          <button class="mode-pill" id="pillCkpt" type="button">整合包 (Ckpt)</button>
+        </div>
+        <div class="header-right">
+          <div class="status-badge" id="statusBadge" title="连接状态">
+            <span class="dot" id="statusDot"></span>
+            <span id="statusText">连接中</span>
+          </div>
+          <a class="mini-icon-link" href="/mobile" title="打开手机端界面">📱</a>
+          <a class="mini-icon-link" href="/" title="返回 ComfyUI 节点界面">🧩</a>
+        </div>
+      </header>
+
+      <!-- Positive / Negative Segmented Tabs -->
+      <div class="prompt-tabs">
+        <button class="prompt-tab active" id="tabPos" type="button">正面提示词</button>
+        <button class="prompt-tab" id="tabNeg" type="button">负面提示词</button>
+      </div>
+
+      <!-- Prompt Editor Card -->
+      <div class="prompt-card" id="promptCard">
+        <div class="prompt-toolbar">
+          <span class="prompt-hint" id="promptHint">Ctrl + Enter 快速生成 · 支持中英补全</span>
+          <div class="prompt-actions">
+            <button class="ghost-btn" id="btnPastePrompt" type="button" title="从剪贴板粘贴">📋 粘贴</button>
+            <button class="ghost-btn" id="btnClearPrompt" type="button" title="清空当前框">清空</button>
+          </div>
+        </div>
+        <div class="textarea-wrap">
+          <textarea id="promptEditor" rows="9" spellcheck="false" placeholder="输入或粘贴提示词，例如 @hgkstyle, 1girl, solo..."></textarea>
+          <!-- Autocomplete Popup -->
+          <div class="ac-popup hidden" id="acPopup"></div>
+        </div>
+        <div class="prompt-footer">
+          <div class="tok-track"><div class="tok-fill" id="tokFill"></div></div>
+          <span class="tok-count" id="tokCount">~0 / 512 tok</span>
+        </div>
+      </div>
+
+      <!-- Full-Width Lavender Generate Button (+ Quick Paste-Gen Icon) -->
+      <div class="gen-row">
+        <button class="btn-generate" id="btnGenerate" type="button">
+          <span id="genIcon">✨</span>
+          <span id="genLabel">生成</span>
+        </button>
+        <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成">📋</button>
+      </div>
+
+      <!-- Scrollable Parameters Area Below Generate Button -->
+      <div class="params-scroll" id="paramsScroll">
+        <!-- LoRA Section -->
+        <section class="param-card">
+          <div class="param-head">
+            <span>🎭 LoRA 挂载 (<span id="loraCount">0</span>)</span>
+            <button class="chip-btn primary-chip" id="btnAddLora" type="button">+ 添加 LoRA</button>
+          </div>
+          <div id="loraList" class="lora-list"></div>
+        </section>
+
+        <!-- Resolution Section -->
+        <section class="param-card">
+          <div class="param-head">
+            <span>📐 画幅分辨率 (<span id="resLabel">832 × 1216</span>)</span>
+            <button class="chip-btn" id="btnSwapRes" type="button">⇄ 互换</button>
+          </div>
+          <div class="preset-grid" id="resPresets">
+            <button class="preset-btn" data-w="832" data-h="1216" type="button">竖图 832×1216</button>
+            <button class="preset-btn" data-w="1024" data-h="1024" type="button">方图 1024×1024</button>
+            <button class="preset-btn" data-w="1216" data-h="832" type="button">横图 1216×832</button>
+            <button class="preset-btn" data-w="896" data-h="1152" type="button">3:4 896×1152</button>
+            <button class="preset-btn" data-w="768" data-h="1344" type="button">壁纸 768×1344</button>
+          </div>
+          <div class="grid-2 mt8">
+            <label class="field-item">
+              <span>宽 (W)</span>
+              <input type="number" id="widthInput" step="64" min="256" max="2048" />
+            </label>
+            <label class="field-item">
+              <span>高 (H)</span>
+              <input type="number" id="heightInput" step="64" min="256" max="2048" />
+            </label>
+          </div>
+        </section>
+
+        <!-- Sampler & Seed Section -->
+        <section class="param-card">
+          <div class="param-head">
+            <span>⚙️ 采样参数</span>
+          </div>
+          <div class="slider-item">
+            <div class="slider-label"><span>步数 (Steps)</span><strong id="stepsVal">10</strong></div>
+            <input type="range" id="stepsRange" min="1" max="50" step="1" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-label"><span>引导 (CFG)</span><strong id="cfgVal">1.0</strong></div>
+            <input type="range" id="cfgRange" min="1.0" max="12.0" step="0.5" />
+          </div>
+          <div class="grid-2 mt8">
+            <label class="field-item">
+              <span>采样器</span>
+              <select id="samplerSelect"></select>
+            </label>
+            <label class="field-item">
+              <span>调度器</span>
+              <select id="schedulerSelect"></select>
+            </label>
+          </div>
+          <div class="grid-2 mt8">
+            <label class="field-item">
+              <span>每次张数</span>
+              <select id="batchSelect">
+                <option value="1">1 张</option>
+                <option value="2">2 张</option>
+                <option value="4">4 张</option>
+              </select>
+            </label>
+            <div class="field-item">
+              <span>种子 (Seed)</span>
+              <div class="seed-wrap">
+                <input type="number" id="seedInput" placeholder="随机" />
+                <button class="chip-btn" id="btnLockSeed" type="button" title="切换随机/锁定">🎲</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Collapsible Base Model Section -->
+        <section class="param-card">
+          <button class="collapse-head" id="btnToggleModel" type="button">
+            <span>🧠 底模与编码器 (<span id="modelModeText">分体模式</span>)</span>
+            <span id="modelArrow">展开 ▾</span>
+          </button>
+          <div class="collapse-body hidden" id="modelBody">
+            <div id="splitFields">
+              <label class="field-item mt8">
+                <span>主模型 (UNET / Diffusion)</span>
+                <select id="unetSelect"></select>
+              </label>
+              <label class="field-item mt8">
+                <span>文本编码器 (CLIP / Qwen3)</span>
+                <select id="clipSelect"></select>
+              </label>
+              <div class="grid-2 mt8">
+                <label class="field-item">
+                  <span>CLIP 类型</span>
+                  <select id="clipTypeSelect"></select>
+                </label>
+                <label class="field-item">
+                  <span>VAE</span>
+                  <select id="vaeSelect"></select>
+                </label>
+              </div>
+            </div>
+            <div id="ckptFields" class="hidden">
+              <label class="field-item mt8">
+                <span>大模型 (Checkpoint)</span>
+                <select id="ckptSelect"></select>
+              </label>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Draggable Resizer -->
+    <div class="pane-resizer" id="paneResizer" title="左右拖动调整左栏宽度">
+      <div class="resizer-pill"></div>
+    </div>
+
+    <!-- Center Pane: Main Image Display -->
+    <main class="center-pane" id="centerPane">
+      <div class="stage-overlay-top">
+        <div class="stage-info" id="stageInfo">准备就绪</div>
+        <div class="stage-tools">
+          <button class="tool-btn" id="btnPrevImg" type="button" title="上一张 (←)">◀</button>
+          <button class="tool-btn" id="btnNextImg" type="button" title="下一张 (→)">▶</button>
+          <button class="tool-btn" id="btnStarCur" type="button" title="收藏/取消收藏">☆</button>
+          <button class="tool-btn" id="btnSaveImg" type="button" title="下载原图">⬇ 保存</button>
+          <button class="tool-btn" id="btnFullscreen" type="button" title="全屏查看">⛶</button>
+        </div>
+      </div>
+
+      <div class="stage-canvas" id="stageCanvas">
+        <img id="mainImage" alt="当前生成大图" />
+        <img id="livePreview" class="live-preview hidden" alt="实时采样预览" />
+        <div class="empty-stage" id="emptyStage">
+          <div class="empty-emoji">🎨</div>
+          <div class="empty-title">ComfyUI 极简画室已就绪</div>
+          <div class="empty-sub">在左侧输入提示词，按 <code>Ctrl + Enter</code> 或点击紫色「✨ 生成」开始出图</div>
+        </div>
+      </div>
+
+      <!-- Floating Glass Progress HUD -->
+      <div class="progress-hud hidden" id="progressHud">
+        <div class="hud-row">
+          <div class="hud-left">
+            <span class="hud-spinner"></span>
+            <span id="hudStage">准备模型中...</span>
+          </div>
+          <span class="hud-metric" id="hudMetric">0% · 0.0s</span>
+        </div>
+        <div class="hud-track">
+          <div class="hud-fill" id="hudFill"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Pane: Vertical History Rail -->
+    <aside class="right-pane" id="rightPane">
+      <div class="right-header">
+        <span class="count-pill" id="historyCount">0</span>
+        <button class="mini-tool" id="btnFilterFav" type="button" title="只看收藏">☆</button>
+        <button class="mini-tool" id="btnRefreshHistory" type="button" title="刷新历史">↻</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </aside>
+
+    <!-- Fullscreen Lightbox -->
+    <div class="lightbox hidden" id="lightbox">
+      <img id="lightboxImg" alt="全屏原图" />
+      <div class="lightbox-bar">
+        <button class="chip-btn primary-chip" id="btnLbSave" type="button">⬇ 保存原图</button>
+        <button class="chip-btn" id="btnLbClose" type="button">关闭 (Esc)</button>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+  </div>
+
+  <script src="/studio/assets/app.js?v=1.0"></script>
+</body>
+</html>
