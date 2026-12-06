@@ -63,6 +63,7 @@
     } catch (_) {}
     return {
       leftWidth: 440,
+      paramsCollapsed: false,
       posPrompt: "@hgkstyle, 1girl, solo, dark brown hair, loose ponytail, brown eyes, smile, closed mouth, white shirt, sitting by sunlit window, warm afternoon light",
       negPrompt: DEFAULT_NEG,
       mode: "auto",
@@ -343,6 +344,24 @@
     });
 
     $("loraCount").textContent = String(enabledCount);
+    updateParamsSummary();
+  }
+
+  function updateParamsSummary() {
+    const enabledLoras = state.loras.filter((s) => s.enabled && s.name).length;
+    const parts = [];
+    if (enabledLoras > 0) parts.push(`${enabledLoras} LoRA`);
+    parts.push(`${state.width}×${state.height}`);
+    parts.push(`${state.steps}步`);
+    parts.push(`CFG ${Number(state.cfg).toFixed(1)}`);
+    $("paramsSummary").textContent = parts.join(" · ");
+  }
+
+  function syncParamsDrawer() {
+    const collapsed = !!state.paramsCollapsed;
+    $("paramsScroll").classList.toggle("hidden", collapsed);
+    $("paramsArrow").textContent = collapsed ? "展开 ▴" : "收起 ▾";
+    updateParamsSummary();
   }
 
   function updateTokenCounter() {
@@ -405,6 +424,7 @@
     $("modelModeText").textContent = isSplit ? "分体模式" : "整合包";
 
     renderLoras();
+    syncParamsDrawer();
   }
 
   function buildPromptGraph() {
@@ -801,9 +821,12 @@
     const segRaw = before.split(/[,\n]/).pop();
     const prefix = before.slice(0, before.length - segRaw.length);
     const leadSpace = prefix && !prefix.endsWith(" ") && !prefix.endsWith("\n") ? " " : "";
-    const nextVal = prefix + leadSpace + tag + ", " + after.replace(/^\s*,?\s*/, "");
+    // Preserve newlines (\r / \n) after cursor — only strip horizontal spaces and optional comma
+    const cleanAfter = after.replace(/^[ \t]*,?[ \t]*/, "");
+    const insert = cleanAfter.startsWith("\n") || cleanAfter.startsWith("\r\n") ? tag + "," : tag + ", ";
+    const nextVal = prefix + leadSpace + insert + cleanAfter;
     ed.value = nextVal;
-    const newCursor = (prefix + leadSpace + tag + ", ").length;
+    const newCursor = (prefix + leadSpace + insert).length;
     ed.setSelectionRange(newCursor, newCursor);
     if (activeTab === "pos") state.posPrompt = nextVal;
     else state.negPrompt = nextVal;
@@ -944,8 +967,8 @@
     };
     $("widthInput").onchange = (e) => { state.width = Number(e.target.value) || 832; saveState(); syncUIFromState(); };
     $("heightInput").onchange = (e) => { state.height = Number(e.target.value) || 1216; saveState(); syncUIFromState(); };
-    $("stepsRange").oninput = (e) => { state.steps = Number(e.target.value); $("stepsVal").textContent = String(state.steps); saveState(); };
-    $("cfgRange").oninput = (e) => { state.cfg = parseFloat(e.target.value); $("cfgVal").textContent = state.cfg.toFixed(1); saveState(); };
+    $("stepsRange").oninput = (e) => { state.steps = Number(e.target.value); $("stepsVal").textContent = String(state.steps); saveState(); updateParamsSummary(); };
+    $("cfgRange").oninput = (e) => { state.cfg = parseFloat(e.target.value); $("cfgVal").textContent = state.cfg.toFixed(1); saveState(); updateParamsSummary(); };
     $("samplerSelect").onchange = (e) => { state.sampler = e.target.value; saveState(); };
     $("schedulerSelect").onchange = (e) => { state.scheduler = e.target.value; saveState(); };
     $("batchSelect").onchange = (e) => { state.batch = Number(e.target.value); saveState(); };
@@ -959,6 +982,12 @@
       lockSeed = !lockSeed;
       $("btnLockSeed").textContent = lockSeed ? "🔒" : "🎲";
       showToast(lockSeed ? "已锁定种子" : "已切回随机种子");
+    };
+
+    $("btnToggleParams").onclick = () => {
+      state.paramsCollapsed = !state.paramsCollapsed;
+      saveState();
+      syncParamsDrawer();
     };
 
     $("btnToggleModel").onclick = () => {

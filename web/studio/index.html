@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Desktop Studio · ComfyUI</title>
-  <link rel="stylesheet" href="/studio/assets/style.css?v=1.0" />
+  <link rel="stylesheet" href="/studio/assets/style.css?v=1.1" />
 </head>
 <body>
   <div id="studioApp">
@@ -52,17 +52,18 @@
         </div>
       </div>
 
-      <!-- Full-Width Lavender Generate Button (+ Quick Paste-Gen Icon) -->
-      <div class="gen-row">
-        <button class="btn-generate" id="btnGenerate" type="button">
-          <span id="genIcon">✨</span>
-          <span id="genLabel">生成</span>
+      <!-- Collapsible Parameters Drawer -->
+      <div class="params-drawer" id="paramsDrawer">
+        <button class="params-toggle" id="btnToggleParams" type="button">
+          <span class="params-toggle-left">
+            <span>⚙️ 参数与 LoRA</span>
+            <span class="params-summary" id="paramsSummary">832×1216 · 10步</span>
+          </span>
+          <span id="paramsArrow">收起 ▾</span>
         </button>
-        <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成">📋</button>
-      </div>
 
-      <!-- Scrollable Parameters Area Below Generate Button -->
-      <div class="params-scroll" id="paramsScroll">
+        <!-- Scrollable Parameters Area -->
+        <div class="params-scroll" id="paramsScroll">
         <!-- LoRA Section -->
         <section class="param-card">
           <div class="param-head">
@@ -175,6 +176,16 @@
           </div>
         </section>
       </div>
+      </div>
+
+      <!-- Bottom-Pinned Lavender Generate Button -->
+      <div class="gen-row">
+        <button class="btn-generate" id="btnGenerate" type="button">
+          <span id="genIcon">✨</span>
+          <span id="genLabel">生成</span>
+        </button>
+        <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成">📋</button>
+      </div>
     </aside>
 
     <!-- Draggable Resizer -->
@@ -242,6 +253,6 @@
     <div class="toast hidden" id="toast"></div>
   </div>
 
-  <script src="/studio/assets/app.js?v=1.0"></script>
+  <script src="/studio/assets/app.js?v=1.1"></script>
 </body>
 </html>

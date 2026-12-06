@@ -178,7 +178,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  flex-shrink: 0;
+  flex: 1;
+  min-height: 150px;
   position: relative;
 }
 
@@ -212,13 +213,16 @@ html, body {
 
 .textarea-wrap {
   position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 
 #promptEditor {
   width: 100%;
-  min-height: 165px;
-  max-height: 360px;
-  resize: vertical;
+  height: 100%;
+  min-height: 100px;
+  resize: none;
   background: transparent;
   border: none;
   color: var(--text);
@@ -233,14 +237,13 @@ html, body {
   position: absolute;
   left: 0;
   right: 0;
-  top: 100%;
-  margin-top: 6px;
-  max-height: 240px;
+  bottom: 6px;
+  max-height: 220px;
   overflow-y: auto;
   background: #1a1d2d;
   border: 1px solid rgba(179, 157, 255, 0.45);
   border-radius: 10px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
   z-index: 50;
   padding: 4px;
 }
@@ -341,10 +344,49 @@ html, body {
 }
 .btn-paste-gen:hover { border-color: var(--lavender); background: var(--card-2); }
 
-/* Scrollable Parameters */
+/* Collapsible Parameters Drawer & Scrollable Area */
+.params-drawer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.params-toggle {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.params-toggle:hover { border-color: rgba(179, 157, 255, 0.45); }
+
+.params-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.params-summary {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .params-scroll {
-  flex: 1;
-  min-height: 0;
+  max-height: 43vh;
+  margin-top: 8px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
