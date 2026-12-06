@@ -64,6 +64,7 @@
     return {
       leftWidth: 440,
       paramsCollapsed: false,
+      enterToGen: true,
       posPrompt: "@hgkstyle, 1girl, solo, dark brown hair, loose ponytail, brown eyes, smile, closed mouth, white shirt, sitting by sunlit window, warm afternoon light",
       negPrompt: DEFAULT_NEG,
       mode: "auto",
@@ -389,6 +390,7 @@
     const w = Math.max(320, Math.min(760, Number(state.leftWidth) || 440));
     document.documentElement.style.setProperty("--left-w", `${w}px`);
 
+    $("chkEnterGen").checked = state.enterToGen !== false;
     syncPromptTabUI();
 
     $("widthInput").value = state.width;
@@ -427,6 +429,50 @@
     syncParamsDrawer();
   }
 
+  function resolveLoraName(rawName) {
+    const all = (bootstrap && bootstrap.loras) || [];
+    const q = (rawName || "").trim();
+    if (!q || !all.length) return null;
+    const ql = q.toLowerCase();
+    // 1. Exact match
+    let hit = all.find((x) => x.toLowerCase() === ql);
+    if (hit) return hit;
+    // 2. Match without extension or by basename
+    const stripExt = (s) => s.replace(/\.(safetensors|ckpt|pt)$/i, "").toLowerCase();
+    const baseOf = (s) => stripExt(s.split(/[\\/]/).pop());
+    const qStem = baseOf(q);
+    hit = all.find((x) => stripExt(x) === stripExt(q) || baseOf(x) === qStem);
+    if (hit) return hit;
+    // 3. Substring match
+    return all.find((x) => x.toLowerCase().includes(ql)) || null;
+  }
+
+  function extractPromptLoras(text) {
+    const found = [];
+    const missing = [];
+    const re = /<lora:([^:>]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>/gi;
+    const cleanedRaw = (text || "").replace(re, (_, rawName, w1, w2) => {
+      const matched = resolveLoraName(rawName);
+      const strength = w1 !== undefined ? parseFloat(w1) : 1.0;
+      const clipStr = w2 !== undefined ? parseFloat(w2) : strength;
+      if (matched) {
+        if (!isNaN(strength) && strength !== 0) {
+          found.push({ name: matched, strength, clipStrength: isNaN(clipStr) ? strength : clipStr });
+        }
+      } else {
+        missing.push(rawName.trim());
+      }
+      return "";
+    });
+    // Clean up extra horizontal commas/spaces left by stripped <lora:...> while preserving newlines
+    const cleaned = cleanedRaw
+      .replace(/^[ \t]*,[ \t]*/gm, "")
+      .replace(/,[ \t]*,/g, ",")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim();
+    return { cleaned, found, missing };
+  }
+
   function buildPromptGraph() {
     const seedVal =
       lockSeed && state.seed !== "" && !isNaN(Number(state.seed))
@@ -439,7 +485,18 @@
       saveState();
     }
 
-    const activeLoras = state.loras.filter((l) => l.enabled && l.name);
+    const { cleaned: posClean, found: promptLoras, missing: missingLoras } = extractPromptLoras(state.posPrompt || "");
+    if (missingLoras.length) {
+      showToast("未找到 LoRA: " + missingLoras.join(", "), 3500);
+    }
+
+    // Merge UI LoRAs + <lora:...> from prompt (prompt LoRAs override same-name UI slots)
+    const loraMap = new Map();
+    state.loras
+      .filter((l) => l.enabled && l.name)
+      .forEach((l) => loraMap.set(l.name, { name: l.name, strength: Number(l.strength), clipStrength: Number(l.strength) }));
+    promptLoras.forEach((l) => loraMap.set(l.name, l));
+    const activeLoras = Array.from(loraMap.values());
     const graph = {};
     let nextId = 1;
     const alloc = () => String(nextId++);
@@ -502,7 +559,7 @@
               clip: clipRef,
               lora_name: lora.name,
               strength_model: Number(lora.strength),
-              strength_clip: Number(lora.strength),
+              strength_clip: Number(lora.clipStrength ?? lora.strength),
             },
           };
           modelRef = [lid, 0];
@@ -512,7 +569,7 @@
     }
 
     const posId = alloc();
-    graph[posId] = { class_type: "CLIPTextEncode", inputs: { text: state.posPrompt || "", clip: clipRef } };
+    graph[posId] = { class_type: "CLIPTextEncode", inputs: { text: posClean, clip: clipRef } };
     const negId = alloc();
     graph[negId] = { class_type: "CLIPTextEncode", inputs: { text: state.negPrompt || "", clip: clipRef } };
     const latentId = alloc();
@@ -780,11 +837,11 @@
       const row = document.createElement("div");
       row.className = "ac-row" + (i === acActiveIdx ? " active" : "");
       const t = document.createElement("span");
-      t.className = "ac-tag";
+      t.className = "ac-tag" + (m.isLora ? " is-lora" : "");
       t.textContent = m.tag;
       const zh = document.createElement("span");
       zh.className = "ac-zh";
-      zh.textContent = m.label !== m.tag ? m.label.replace(m.tag, "").trim() : "";
+      zh.textContent = m.isLora ? m.label : (m.label !== m.tag ? m.label.replace(m.tag, "").trim() : "");
       row.append(t, zh);
       row.onmousedown = (ev) => {
         ev.preventDefault();
@@ -799,8 +856,26 @@
     const ed = $("promptEditor");
     const pos = ed.selectionStart || 0;
     const before = ed.value.slice(0, pos);
-    const seg = before.split(/[,\n]/).pop().trim().toLowerCase();
+    const segRaw = before.split(/[,\n]/).pop().trim();
+    const seg = segRaw.toLowerCase();
     if (seg.length < 1) return hideAutocomplete();
+
+    // Check <lora:... trigger
+    const loraMatch = segRaw.match(/^<l(?:o(?:r(?:a(?::([^>]*))?)?)?)?$/i);
+    if (loraMatch && bootstrap && bootstrap.loras && bootstrap.loras.length) {
+      const kw = (loraMatch[1] || "").trim().toLowerCase();
+      acMatches = bootstrap.loras
+        .filter((name) => !kw || name.toLowerCase().includes(kw))
+        .slice(0, 12)
+        .map((name) => {
+          const stem = name.replace(/\.(safetensors|ckpt|pt)$/i, "").split(/[\\/]/).pop();
+          return { tag: `<lora:${stem}:0.9>`, label: name, isLora: true };
+        });
+      acActiveIdx = 0;
+      renderAutocomplete();
+      return;
+    }
+
     const starts = [];
     const contains = [];
     for (const e of acEntries) {
@@ -880,28 +955,52 @@
     };
     ed.onblur = () => setTimeout(hideAutocomplete, 120);
     ed.addEventListener("keydown", (e) => {
+      // Never intercept IME composition (Chinese/Japanese input method)
+      if (e.isComposing || e.keyCode === 229) return;
+
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         hideAutocomplete();
         triggerGenerate();
         return;
       }
-      if (!acMatches.length) return;
-      if (e.key === "ArrowDown") {
+
+      const acVisible = acMatches.length > 0 && !$("acPopup").classList.contains("hidden");
+      if (acVisible) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          acActiveIdx = (acActiveIdx + 1) % acMatches.length;
+          renderAutocomplete();
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          acActiveIdx = (acActiveIdx - 1 + acMatches.length) % acMatches.length;
+          renderAutocomplete();
+          return;
+        }
+        if (e.key === "Tab" || e.key === "Enter") {
+          e.preventDefault();
+          applyAutocomplete(acMatches[acActiveIdx].tag);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          hideAutocomplete();
+          return;
+        }
+      }
+
+      if (e.key === "Enter" && !e.shiftKey && state.enterToGen !== false) {
         e.preventDefault();
-        acActiveIdx = (acActiveIdx + 1) % acMatches.length;
-        renderAutocomplete();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        acActiveIdx = (acActiveIdx - 1 + acMatches.length) % acMatches.length;
-        renderAutocomplete();
-      } else if (e.key === "Tab" || e.key === "Enter") {
-        e.preventDefault();
-        applyAutocomplete(acMatches[acActiveIdx].tag);
-      } else if (e.key === "Escape") {
-        hideAutocomplete();
+        triggerGenerate();
       }
     });
+
+    $("chkEnterGen").onchange = (e) => {
+      state.enterToGen = e.target.checked;
+      saveState();
+    };
 
     $("btnPastePrompt").onclick = async () => {
       try {

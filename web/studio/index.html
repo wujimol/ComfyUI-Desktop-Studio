@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Desktop Studio · ComfyUI</title>
-  <link rel="stylesheet" href="/studio/assets/style.css?v=1.1" />
+  <link rel="stylesheet" href="/studio/assets/style.css?v=1.2" />
 </head>
 <body>
   <div id="studioApp">
@@ -35,8 +35,12 @@
       <!-- Prompt Editor Card -->
       <div class="prompt-card" id="promptCard">
         <div class="prompt-toolbar">
-          <span class="prompt-hint" id="promptHint">Ctrl + Enter 快速生成 · 支持中英补全</span>
+          <span class="prompt-hint" id="promptHint">Enter 生图 · Shift+Enter 换行 · 支持 &lt;lora:名:权重&gt;</span>
           <div class="prompt-actions">
+            <label class="inline-chk" title="开启后按 Enter 直接生成，Shift+Enter 换行；补全框展开时 Enter 仅用于选词">
+              <input type="checkbox" id="chkEnterGen" />
+              <span>回车生图</span>
+            </label>
             <button class="ghost-btn" id="btnPastePrompt" type="button" title="从剪贴板粘贴">📋 粘贴</button>
             <button class="ghost-btn" id="btnClearPrompt" type="button" title="清空当前框">清空</button>
           </div>
@@ -253,6 +257,6 @@
     <div class="toast hidden" id="toast"></div>
   </div>
 
-  <script src="/studio/assets/app.js?v=1.1"></script>
+  <script src="/studio/assets/app.js?v=1.2"></script>
 </body>
 </html>

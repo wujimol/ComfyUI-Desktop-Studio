@@ -197,7 +197,22 @@ html, body {
 
 .prompt-actions {
   display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.inline-chk {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  margin-right: 2px;
+}
+.inline-chk input {
+  accent-color: var(--lavender);
+  margin: 0;
 }
 
 .ghost-btn {
@@ -265,6 +280,9 @@ html, body {
 .ac-tag {
   font-weight: 600;
   color: #e4dcff;
+}
+.ac-tag.is-lora {
+  color: #6ee7b7;
 }
 .ac-zh {
   font-size: 11.5px;
