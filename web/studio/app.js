@@ -297,7 +297,7 @@
   }
 
   const chosen=new Set(),cards=new Map();
-  let styleFilter="",hours=0,selecting=false,unseen=0,peekTimer,displayId=0,selectedKey="",recentRequest=0;
+  let styleFilter="",hours=0,selecting=false,unseen=0,displayId=0,selectedKey="",recentRequest=0;
   const currentItem=()=>visibleImages()[currentIndex];
   const styles=item=>(item.loras||[]).map(version);
   function visibleImages(){
@@ -363,13 +363,10 @@
         const star=action("",e=>{e.stopPropagation();toggleFavorite(card.item);},"hist-star");
         star.title="收藏";card.append(im,star,tag);
         card.draggable=true;
-        card.ondragstart=e=>{hidePeek();draggedStudioItem=card.item;e.dataTransfer.setData("application/x-studio-image",JSON.stringify(card.item));};
+        card.ondragstart=e=>{draggedStudioItem=card.item;e.dataTransfer.setData("application/x-studio-image",JSON.stringify(card.item));};
         card.ondragend=()=>{draggedStudioItem=null;$("importDropOverlay").classList.add("hidden");};
-        card.onmouseenter=()=>schedulePeek(card);
-        card.onmouseleave=hidePeek;
-        card.oncontextmenu=e=>{e.preventDefault();hidePeek();imageMenu(card.item);};
+        card.oncontextmenu=e=>{e.preventDefault();imageMenu(card.item);};
         card.onclick=e=>{
-          hidePeek();
           if(e.ctrlKey||e.metaKey||selecting){toggleSelect(card.item);return;}
           $("rightPane").classList.remove("wide");go(card.index);
         };
@@ -437,41 +434,6 @@
     };
     fetchImage(url,false);
   }
-  let peekTicket=0;
-  function hidePeek(){
-    clearTimeout(peekTimer);
-    peekTicket++;
-    $("peek").classList.add("hidden");
-  }
-  function schedulePeek(card){
-    hidePeek();
-    if(!matchMedia("(any-hover: hover)").matches)return;
-    const ticket=peekTicket;
-    const active=()=>ticket===peekTicket && card.isConnected && card.matches(":hover") &&
-      !draggedStudioItem && !sheet.open && $("lightbox").classList.contains("hidden");
-    peekTimer=setTimeout(()=>{
-      if(!active())return;
-      const thumb=card.firstChild;
-      const show=img=>{
-        if(!active() || !img.naturalWidth)return;
-        const r=card.getBoundingClientRect(),peek=$("peek");
-        const left=r.left>=innerWidth-r.right;
-        const space=(left?r.left:innerWidth-r.right)-34;
-        const scale=Math.min(410/img.naturalWidth,innerHeight*.65/img.naturalHeight,space/img.naturalWidth);
-        if(scale<=0)return;
-        const w=Math.round(img.naturalWidth*scale)+10,h=Math.round(img.naturalHeight*scale)+10;
-        const top=Math.max(12,Math.min(innerHeight-h-12,r.top+(r.height-h)/2));
-        Object.assign(peek.style,{top:top+"px",left:(left?r.left-w-12:r.right+12)+"px",width:w+"px",height:h+"px"});
-        peek.src=img.currentSrc||img.src;
-        peek.classList.remove("hidden");
-      };
-      // Show the cached thumbnail immediately while the larger preview loads.
-      show(thumb);
-      const full=new Image();
-      full.onload=()=>show(full);
-      full.src=previewUrl(card.item);
-    },180);
-  }
   function imageMenu(item){
     panel("图片操作").append(el("small",item.filename),action("复用生成参数",()=>{sheet.close();importStudioHistoryItem(item);}),
       action("复制正面提示词",async()=>{
@@ -496,7 +458,7 @@
   }
   function openOriginal(item){
     if(!item)return;
-    const img=$("lightboxImg");hidePeek();
+    const img=$("lightboxImg");
     $("lightbox").classList.remove("hidden");$("zoomText").textContent="读取原图…";
     img.style.visibility="hidden";
     img.onload=()=>{zoomAt(0);img.style.visibility="visible";};
@@ -505,7 +467,7 @@
   }
   function bindGallery(){
     $("btnFullscreen").onclick=()=>openOriginal(currentItem());
-    $("focus").onclick=()=>{$("studioApp").classList.toggle("focus");hidePeek();};
+    $("focus").onclick=()=>{$("studioApp").classList.toggle("focus");};
     $("reuse").onclick=()=>{if(currentItem())importStudioHistoryItem(currentItem());};
     $("copyImage").onclick=async()=>{
       const item=currentItem();if(!item)return;
@@ -525,7 +487,7 @@
     };
     $("layout").onclick=()=>{
       const c=$("rightPane").classList,d=c.contains("dual"),w=c.contains("wide");
-      c.toggle("wide",d);c.toggle("dual",!d&&!w);hidePeek();
+      c.toggle("wide",d);c.toggle("dual",!d&&!w);
     };
     $("filters").onclick=()=>{
       const style=el("select"),time=el("select");
@@ -545,9 +507,6 @@
         download(imageUrl(item),item.filename);await new Promise(resolve=>setTimeout(resolve,340));
       }
     };
-    $("historyList").addEventListener("scroll",hidePeek);
-    window.addEventListener("resize",hidePeek);
-    window.addEventListener("blur",hidePeek);
     let quietTimer;
     $("centerPane").onpointermove=()=>{
       $("centerPane").classList.remove("quiet");clearTimeout(quietTimer);
