@@ -210,7 +210,19 @@
   function download(url,name) {
     const a=el("a");a.href=url;a.download=name;a.click();
   }
+  // Keep quick clicks visible without moving controls or delaying their actions.
+  const pressTimers=new WeakMap();
+  function showPress(button){
+    if(!button || button.disabled)return;
+    clearTimeout(pressTimers.get(button));
+    button.classList.add("pressed");
+    pressTimers.set(button,setTimeout(()=>{
+      button.classList.remove("pressed");
+      pressTimers.delete(button);
+    },145));
+  }
   function bindShell() {
+    $("genRow").addEventListener("click",event=>showPress(event.target.closest("button")),true);
     $("btnLockSeed").replaceChildren();
     document.querySelectorAll("[data-icon]").forEach(n=>icon(n,n.dataset.icon));
     for(const [id,key] of Object.entries({btnPrevImg:"left",btnNextImg:"right",btnSaveImg:"download",btnFullscreen:"zoom",btnRefreshHistory:"reuse",btnFilterFav:"star",btnStarCur:"star"})) {
@@ -2209,6 +2221,7 @@
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         hideAutocomplete();
+        showPress($("btnGenerate"));
         triggerGenerate();
         return;
       }
@@ -2246,6 +2259,7 @@
 
       if (e.key === "Enter" && !e.shiftKey && state.enterToGen !== false) {
         e.preventDefault();
+        showPress($("btnGenerate"));
         triggerGenerate();
       }
     });

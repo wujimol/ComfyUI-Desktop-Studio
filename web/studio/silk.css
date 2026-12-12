@@ -99,7 +99,26 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 #secBody-model .mode-pills {margin:0 0 12px}
 .gen-row {display:grid;grid-template-columns:62px minmax(0,1fr) 64px 44px 44px;flex:none;align-items:stretch;gap:6px;margin:0}
 #genRow button {width:100%;min-width:0;white-space:nowrap;padding-inline:0;transform:none;font-variant-numeric:tabular-nums}
-#genRow button:active {transform:none;filter:brightness(.94)}
+#genRow button {
+  transition:color .16s ease,background-color .16s ease,box-shadow .16s ease,filter .16s ease;
+}
+#genRow button:is(:enabled:active,.pressed) {
+  transition:none;
+  transform:none;
+  filter:none;
+  color:#fff3c6;
+  background-color:#574c38;
+  box-shadow:inset 0 0 0 2px #ffdc88bd,inset 0 4px 8px #18100670,0 0 12px #ffda7524;
+}
+#genRow #btnGenerate:is(:active,.pressed) {
+  color:#301c08;
+  background:linear-gradient(115deg,#f0b953,#ffca72);
+  box-shadow:inset 0 0 0 2px #ffe299,inset 0 4px 9px #82430370,0 0 14px #ffc5594d;
+}
+#genRow #stopBtn:is(:enabled:active,.pressed) {
+  opacity:1;color:#fff1f2;background-color:#9a334a;
+  box-shadow:inset 0 0 0 2px #ff9aaa,inset 0 4px 8px #3c08196b;
+}
 #waiting {min-width:2em;text-align:center}
 #repeatBtn {display:grid;grid-template-columns:17px 3.2ch;justify-content:center;justify-items:center}
 #stopBtn:disabled {background:#ffffff07;color:var(--muted);opacity:.55}
