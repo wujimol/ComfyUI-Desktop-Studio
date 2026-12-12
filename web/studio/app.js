@@ -74,7 +74,7 @@
       if (raw) parsed = JSON.parse(raw);
     } catch (_) {}
     const base = {
-      leftWidth: 0, layoutVersion:3, locked:false, prefix:"", suffix:"", color:true, original:true, chime:false, calm:false,
+      leftWidth: 0, layoutVersion:3, locked:false, prefix:"", suffix:"", color:true, original:false, displayModeVersion:1, chime:false, calm:false,
       activePanel: "",
       enterToGen: true,
       posPrompt: "@hgkstyle, 1girl, solo, dark brown hair, loose ponytail, brown eyes, smile, closed mouth, white shirt, sitting by sunlit window, warm afternoon light",
@@ -99,6 +99,8 @@
     };
     const merged = parsed ? { ...base, ...parsed } : base;
     if(parsed?.layoutVersion!==3)merged.leftWidth=0;
+    // Switch legacy installs to a single lightweight frame, once.
+    if(parsed?.displayModeVersion!==1)merged.original=false;
     merged.snapref = { ...base.snapref, ...(merged.snapref || {}) };
     if (typeof merged.activePanel !== "string") merged.activePanel = "";
     if (!Array.isArray(merged.snapref.images)) merged.snapref.images = [];
@@ -270,7 +272,7 @@
         check("减少动画",state.calm,v=>{state.calm=v;document.body.classList.toggle("calm",v);saveState();}),
         check("完成时播放轻提示音",state.chime,v=>{state.chime=v;if(v)ring();saveState();}),
         check("提示词高亮",state.color,v=>{state.color=v;paint();saveState();}),
-        check("主画布直接显示原图",state.original,v=>{state.original=v;saveState();renderedMainUrl="";renderViewerAndHistory();}),
+        check("主画布直接显示 PNG 原图（较慢）",state.original,v=>{state.original=v;saveState();renderedMainUrl="";renderViewerAndHistory();}),
         action("恢复默认栏宽",()=>{$("paneResizer").ondblclick();sheet.close();}),
         el("small","仅导出当前提示词、固定词及参数。图片、历史、队列和参考图不导出。换主机后可在这里导入。"),
         row(action("导出设置",()=>{
@@ -307,6 +309,11 @@
   function following(){return !currentIndex&&!styleFilter&&!hours&&!favOnly&&!unseen&&$("lightbox").classList.contains("hidden")&&!$("studioApp").classList.contains("focus");}
   function receive(items){
     const follow=following(),old=currentItem(),keys=new Set(items.map(imgKey));
+    // Start the selected frame before the thumbnail grid requests any images.
+    if(follow && items.length){
+      const url=frameUrl(items[0],state.original);
+      warmFrames.set(url,loadFrame(url));
+    }
     recentRequest++;
     recentImages=[...items,...recentImages.filter(im=>!keys.has(imgKey(im)))];
     currentIndex=follow||!old?0:Math.max(0,visibleImages().findIndex(i=>imgKey(i)===imgKey(old)));
@@ -332,6 +339,8 @@
     requestAnimationFrame(()=>{node.classList.add(cls);});
   }
   function markStar(button,on){
+    if(button.dataset.star===String(on))return;
+    button.dataset.star=String(on);
     if(on&&!button.classList.contains("fav"))pulse(button,"bump");
     button.classList.toggle("fav",on);
     button.replaceChildren();icon(button,"star",on);
@@ -353,7 +362,7 @@
       if(!card){
         card=el("div","","hist-card");cards.set(k,card);
         const im=el("img"),tag=el("span","","hist-tag");
-        im.alt=item.filename;im.draggable=false;im.loading="lazy";im.decoding="async";
+        im.alt=item.filename;im.draggable=false;im.loading="lazy";im.decoding="async";im.fetchPriority="low";
         const star=action("",e=>{e.stopPropagation();toggleFavorite(card.item);},"hist-star");
         star.title="收藏";card.append(im,star,tag);
         card.draggable=true;
@@ -375,7 +384,8 @@
         im.onerror=()=>{im.onerror=null;im.src=imageUrl(item)+"&preview=webp;55";};im.src=url;
       }
       markStar(card.children[1],favSet.has(k));
-      card.lastChild.textContent=styles(item).join(" + ")||"#"+(i+1);
+      const label=styles(item).join(" + ")||"#"+(i+1);
+      if(card.lastChild.textContent!==label)card.lastChild.textContent=label;
       card.classList.toggle("selected",chosen.has(k));
       if(rail.children[i]!==card)rail.insertBefore(card,rail.children[i]||null);
     });
@@ -441,7 +451,7 @@
     bindMainImage(incoming);
     $("imageNote").textContent=(original?"原图":"预览")+" · "+incoming.naturalWidth+" × "+incoming.naturalHeight;
     setTimeout(()=>{
-      if(id===displayId)preloadNeighbors(adjacent,original);
+      if(id===displayId && !isGenerating)preloadNeighbors(adjacent,original);
     },400);
   }
   function go(idx,scroll=true,list=visibleImages()){
@@ -1648,6 +1658,18 @@
       if(current?.id)schedule(urgent||current!==job?120:job.stopping||hudPhase>=2?350:live?950:450);
     }
   }
+  // A SaveImage event carries the finished file names before the history
+  // endpoint is populated. Display immediately, but wait for actual success
+  // before advancing the queue. HTTP history still covers disconnects.
+  const published=new WeakMap();
+  function publishOutputs(job,images){
+    if(!images.length || published.has(job))return;
+    const loras=Object.values(job.graph).map(n=>n.inputs.lora_name).filter(Boolean);
+    const mtime=Date.now()/1000;
+    const items=images.map(im=>({...im,loras,mtime}));
+    published.set(job,items);
+    receive(items);
+  }
   function finishGeneration(images,err){
     if(!current)return;
     const job=current,secs=(Date.now()-job.started)/1000;
@@ -1663,9 +1685,8 @@
       setStatus("online","完成 "+secs.toFixed(1)+"s");
       pulse($("statusBadge"),"success");
       if(state.chime)ring();
-      const loras=Object.values(job.graph).map(n=>n.inputs.lora_name).filter(Boolean);
-      if(images.length)receive(images.map(im=>({...im,loras,mtime:Date.now()/1000})));
-      else refreshRecent(false);
+      if(images.length)publishOutputs(job,images);
+      else if(!published.has(job))refreshRecent(false);
     }
     syncQueue();pump();
   }
@@ -1681,6 +1702,18 @@
       let msg;
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
       if(!activePromptId || (msg.data?.prompt_id && msg.data.prompt_id!==activePromptId))return;
+      if(current && msg.data?.prompt_id===activePromptId){
+        if(msg.type==="executed" && current.graph[msg.data.node]?.class_type==="SaveImage"){
+          const images=msg.data.output?.images;
+          if(Array.isArray(images)){
+            publishOutputs(current,images.filter(im=>im?.filename && (!im.type||im.type==="output")));
+          }
+        }
+        if(msg.type==="execution_success" && published.has(current)){
+          finishGeneration(published.get(current));
+          return;
+        }
+      }
       if (msg.type === "progress" && msg.data && isGenerating) {
         const { value, max } = msg.data;
         if (max > 1) updateHud("采样生成中",value,max,"sampling");
@@ -1696,7 +1729,7 @@
         const stage=/Decode/.test(type)?"解码":/Encode/.test(type)?"编码提示词":/Save/.test(type)?"保存图片":/Sampler/.test(type)?"采样":"载入模型";
         const phase=/Decode/.test(type)?"decoding":/Save/.test(type)?"saving":/Sampler/.test(type)?"sampling":"loading";
         updateHud(stage,0,phase==="sampling"?Number(current.graph[msg.data.node].inputs.steps)||0:0,phase);
-      } else if(["execution_error","execution_success","execution_interrupted","executed","executing"].includes(msg.type))schedule(100);
+      } else if(["execution_error","execution_success","execution_interrupted","executed","executing"].includes(msg.type))schedule(0);
     };
   }
 
