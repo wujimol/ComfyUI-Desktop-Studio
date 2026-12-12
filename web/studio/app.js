@@ -365,12 +365,7 @@
         card.draggable=true;
         card.ondragstart=e=>{hidePeek();draggedStudioItem=card.item;e.dataTransfer.setData("application/x-studio-image",JSON.stringify(card.item));};
         card.ondragend=()=>{draggedStudioItem=null;$("importDropOverlay").classList.add("hidden");};
-        card.onmouseenter=()=>{peekTimer=setTimeout(()=>{
-          if(selecting||draggedStudioItem||sheet.open||innerWidth<840)return;
-          const peek=$("peek"),r=card.getBoundingClientRect();
-          peek.src=previewUrl(card.item);peek.style.right=(innerWidth-r.left+10)+"px";
-          peek.style.top=Math.max(10,Math.min(r.top,innerHeight*.44))+"px";peek.classList.remove("hidden");
-        },520);};
+        card.onmouseenter=()=>schedulePeek(card);
         card.onmouseleave=hidePeek;
         card.oncontextmenu=e=>{e.preventDefault();hidePeek();imageMenu(card.item);};
         card.onclick=e=>{
@@ -381,6 +376,8 @@
         if(i<10)card.classList.add("enter");
       }
       card.item=item;card.index=i;
+      card.firstChild.style.aspectRatio=item.width && item.height
+        ? "auto "+item.width+" / "+item.height : "";
       const url=previewUrl(item,256);
       if(card.dataset.url!==url){
         card.dataset.url=url;const im=card.firstChild;
@@ -440,16 +437,40 @@
     };
     fetchImage(url,false);
   }
-  function hidePeek(){clearTimeout(peekTimer);$("peek").classList.add("hidden");}
-  function toggleSelect(item){
-    const k=imgKey(item);if(chosen.has(k))chosen.delete(k);else chosen.add(k);
-    cards.get(k)?.classList.toggle("selected",chosen.has(k));selectionUI();
+  let peekTicket=0;
+  function hidePeek(){
+    clearTimeout(peekTimer);
+    peekTicket++;
+    $("peek").classList.add("hidden");
   }
-  function selectionUI(){
-    $("selection").classList.toggle("hidden",!selecting&&!chosen.size);
-    $("downloadMany").textContent="下载 "+chosen.size;
-    $("downloadMany").disabled=!chosen.size;
-    $("filters").classList.toggle("active",!!(hours||styleFilter||selecting));
+  function schedulePeek(card){
+    hidePeek();
+    if(!matchMedia("(any-hover: hover)").matches)return;
+    const ticket=peekTicket;
+    const active=()=>ticket===peekTicket && card.isConnected && card.matches(":hover") &&
+      !draggedStudioItem && !sheet.open && $("lightbox").classList.contains("hidden");
+    peekTimer=setTimeout(()=>{
+      if(!active())return;
+      const thumb=card.firstChild;
+      const show=img=>{
+        if(!active() || !img.naturalWidth)return;
+        const r=card.getBoundingClientRect(),peek=$("peek");
+        const left=r.left>=innerWidth-r.right;
+        const space=(left?r.left:innerWidth-r.right)-34;
+        const scale=Math.min(410/img.naturalWidth,innerHeight*.65/img.naturalHeight,space/img.naturalWidth);
+        if(scale<=0)return;
+        const w=Math.round(img.naturalWidth*scale)+10,h=Math.round(img.naturalHeight*scale)+10;
+        const top=Math.max(12,Math.min(innerHeight-h-12,r.top+(r.height-h)/2));
+        Object.assign(peek.style,{top:top+"px",left:(left?r.left-w-12:r.right+12)+"px",width:w+"px",height:h+"px"});
+        peek.src=img.currentSrc||img.src;
+        peek.classList.remove("hidden");
+      };
+      // Show the cached thumbnail immediately while the larger preview loads.
+      show(thumb);
+      const full=new Image();
+      full.onload=()=>show(full);
+      full.src=previewUrl(card.item);
+    },180);
   }
   function imageMenu(item){
     panel("图片操作").append(el("small",item.filename),action("复用生成参数",()=>{sheet.close();importStudioHistoryItem(item);}),
@@ -525,6 +546,8 @@
       }
     };
     $("historyList").addEventListener("scroll",hidePeek);
+    window.addEventListener("resize",hidePeek);
+    window.addEventListener("blur",hidePeek);
     let quietTimer;
     $("centerPane").onpointermove=()=>{
       $("centerPane").classList.remove("quiet");clearTimeout(quietTimer);

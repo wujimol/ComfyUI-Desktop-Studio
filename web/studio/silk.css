@@ -67,7 +67,7 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 #pigment .bad {text-decoration:underline wavy #ff8593;text-underline-offset:3px}
 #pigment .match {background:#ffe19244;border-radius:3px}
 #tagTip,#peek {position:fixed;z-index:1450;pointer-events:none;padding:7px 11px;background:#202637;border:var(--line);box-shadow:0 12px 32px #0007;border-radius:10px;color:var(--label);animation:rise .16s var(--ease)}
-#peek {padding:4px;max-height:55vh;max-width:min(28vw,330px)}
+#peek {padding:4px;max-height:calc(100dvh - 24px);object-fit:contain;box-shadow:0 12px 48px #0009}
 .prompt-footer {gap:12px}
 .tok-track {height:2px} .tok-fill {transition:width .28s var(--ease)}
 .ac-popup {background:#1b2031;animation:rise .14s var(--ease)}
@@ -123,23 +123,27 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 #studioApp.focus :is(.left-pane,.right-pane,.pane-resizer) {display:none}
 #studioApp.focus .center-pane {animation:reveal .28s var(--ease)}
 
-.right-pane {width:clamp(118px,10vw,180px);background:#111420;transition:width .3s var(--ease);position:relative}
-.right-pane.dual {width:clamp(210px,18vw,360px)}
+.right-pane {width:clamp(108px,8vw,136px);background:#111420;transition:width .3s var(--ease);position:relative}
+.right-pane.dual {width:clamp(196px,16vw,284px)}
 .right-pane.wide {position:absolute;inset:0 0 0 auto;z-index:42;width:min(75vw,1020px);box-shadow:-30px 0 90px #0007;animation:slide .28s var(--ease)}
-.right-header {gap:3px;padding-inline:9px}
+.right-header {gap:2px;padding-inline:5px}
+.right-header .mini-tool {padding:4px}
+.right-header .count-pill {padding-inline:5px}
 .rail-actions {justify-content:center;gap:4px;padding-bottom:8px}
 .rail-actions button {padding:6px 12px}
-.history-list {display:grid;grid-template-columns:1fr;align-content:start;gap:9px;overflow:auto;min-height:0;flex:1;padding:0 9px 16px;overscroll-behavior:contain}
+.history-list {display:flex;flex-direction:column;gap:7px;overflow:auto;min-height:0;flex:1;padding:0 7px 16px;overscroll-behavior:contain;scrollbar-gutter:stable}
+.dual .history-list,.wide .history-list {display:grid;grid-auto-rows:max-content;align-content:start;align-items:start}
 .dual .history-list {grid-template-columns:repeat(2,minmax(0,1fr))}
-.wide .history-list {grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.hist-card {width:100%;height:auto;min-width:0;aspect-ratio:4 / 5;position:relative;overflow:hidden;background:#1c2031;border-radius:11px;border:2px solid transparent;transition:border-color .2s,transform .24s var(--ease)}
+.wide .history-list {grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
+.hist-card {flex:none;width:100%;height:auto;min-width:0;aspect-ratio:auto;position:relative;overflow:hidden;background:#1c2031;border-radius:11px;border:2px solid transparent;transition:border-color .2s,transform .24s var(--ease)}
 .hist-card.enter {animation:rise .32s var(--ease)}
 .hist-card.active {border-color:var(--nai-gold);box-shadow:0 0 0 1px #ffea9b1a}
-.hist-card img {height:100%;width:100%;object-fit:cover;transition:transform .4s var(--ease)}
-.hist-card:hover img {transform:scale(1.055)}
-.hist-card .hist-star {padding:4px;width:26px;height:26px;background:#10121dc9;color:#fff}
-.hist-card .hist-star svg {width:14px;height:14px}
-.hist-card .hist-tag {max-width:90%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:#0b0d18bd;font-size:10px;border-radius:6px;bottom:6px;left:6px;color:white;padding:2px 5px}
+.hist-card img {display:block;height:auto;width:100%;object-fit:contain;aspect-ratio:auto 2/3}
+.hist-card:hover {transform:none;border-color:#f8edbb88}
+.hist-card.active:hover {border-color:var(--nai-gold)}
+.hist-card .hist-star {padding:3px;width:20px;height:20px;background:#10121dc9;color:#fff}
+.hist-card .hist-star svg {width:13px;height:13px}
+.hist-card .hist-tag {max-width:90%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:#0b0d18bd;font-size:10px;border-radius:6px;bottom:3px;left:3px;color:white;padding:1px 4px}
 .hist-card.selected:after {content:"✓";position:absolute;left:5px;top:5px;padding:1px 6px;border-radius:50%;background:#94f0db;color:#0e1522}
 #selection {justify-content:center;flex-wrap:wrap;margin-bottom:7px;gap:2px}
 #selection button {padding:4px;font-size:11px}
