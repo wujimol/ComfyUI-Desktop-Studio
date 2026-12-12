@@ -273,29 +273,6 @@
     const m=shortLoraName(name).match(/hgk[_ -]anima[_ -]v(\d+)([_-]mask)?/i);
     return m?"V"+m[1]+(m[2]?" M":""):shortLoraName(name);
   }
-  function quickStyles() {
-    const bar=$("quickLoras"), weights=$("quickStrength");
-    bar.replaceChildren();weights.replaceChildren();
-    const names=(bootstrap?.loras||[]).filter(n=>/^V\d/.test(version(n)));
-    if(!names.length) return;
-    const embedded=extractPromptLoras(fullPrompt()).found.some(p=>names.includes(p.name));
-    if(embedded){
-      bar.append(el("small","提示词已指定 HGK 版本及强度，移除对应 LoRA 标签后可快捷切换。"));return;
-    }
-    const active=state.loras.find(x=>names.includes(x.name)&&x.enabled!==false);
-    const sync=()=>{saveState();renderLoras();};
-    for(const name of names){
-      const b=action(version(name),()=>{
-        const same=state.loras.find(x=>x.name===name);
-        const strength=active?.strength??same?.strength??1;
-        state.loras=state.loras.filter(x=>!names.includes(x.name)||(!x.enabled&&x!==same&&x!==active));
-        state.loras.unshift({name,enabled:true,strength});sync();
-      },active?.name===name?"active":"");
-      b.title=name;bar.append(b);
-    }
-    if(active) for(const w of [.65,.8,.9,1]) weights.append(action(w.toFixed(2),()=>{active.strength=w;sync();},+active.strength===w?"active":""));
-  }
-
   const chosen=new Set(),cards=new Map();
   let styleFilter="",hours=0,selecting=false,unseen=0,displayId=0,selectedKey="",recentRequest=0;
   const currentItem=()=>visibleImages()[currentIndex];
@@ -896,7 +873,6 @@
       listEl.appendChild(row);
     });
 
-    quickStyles();
     updateLoraPromptHint();
     updateParamsSummary();
   }
@@ -965,7 +941,6 @@
 
   function syncDockUI() {
     const active = state.activePanel || "";
-    if(active==="lora")quickStyles();
     const drawer = $("paramsDrawer");
     if (drawer) drawer.classList.toggle("is-open", !!active);
     const pane = $("leftPane");
