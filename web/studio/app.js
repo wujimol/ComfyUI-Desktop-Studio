@@ -227,7 +227,7 @@
         state.activePanel="";syncDockUI();saveState();
       }
       const b=e.target.closest("button");
-      if(!b || document.body.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+      if(!b || b.closest("#genRow") || document.body.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches)return;
       const r=b.getBoundingClientRect(), wave=el("span","","touchWave");
       const size=Math.min(74,r.width,r.height*1.6);
       Object.assign(wave.style,{width:size+"px",height:size+"px",left:(e.clientX-size/2)+"px",top:(e.clientY-size/2)+"px"});
@@ -1492,17 +1492,11 @@
   function syncQueue(){
     try{sessionStorage.setItem(queueKey,JSON.stringify({current,pending,failed,paused,avg}));}
     catch{showToast("浏览器空间不足，刷新可能丢失等待任务");}
-    const counter=$("waiting");
-    const next=paused?"暂停":String(pending.length);
-    if(counter.textContent!==next){
-      counter.textContent=next;
-      pulse(counter,"bump");
-    }
+    $("waiting").textContent=paused?"暂停":String(pending.length);
     $("queueBtn").classList.toggle("active",paused||!!failed.length);
     $("queueBtn").title=paused?"已暂停 · 点击管理队列":failed.length?"有失败任务 · 点击重试":"生成队列";
-    $("stopBtn").classList.toggle("hidden",!current);
     $("stopBtn").disabled=!current?.id||current.stopping;
-    $("genLabel").textContent=current||paused?"加入队列":"生成";
+    $("btnGenerate").title=current||paused?"点击将新任务加入队列":"生成图片";
     if(sheet.open&&sheet.dataset.view==="queue")openQueue();
   }
   function openQueue(){

@@ -97,16 +97,25 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 .strip button,#sheet button,.lightbox-bar button,#selection button {background:#ffffff09;font-size:12px}
 .strip button.active,#sheet button.active,.editor-bar .active,.rail-actions .active,.lightbox-bar button.active {background:#ffe4a71c;color:var(--nai-gold);box-shadow:inset 0 0 0 1px #ffe4a727}
 #secBody-model .mode-pills {margin:0 0 12px}
-.gen-row {flex:none;align-items:stretch;gap:6px;margin:0}
+.gen-row {display:grid;grid-template-columns:62px minmax(0,1fr) 64px 44px 44px;flex:none;align-items:stretch;gap:6px;margin:0}
+#genRow button {width:100%;min-width:0;white-space:nowrap;padding-inline:0;transform:none;font-variant-numeric:tabular-nums}
+#genRow button:active {transform:none;filter:brightness(.94)}
+#waiting {min-width:2em;text-align:center}
+#repeatBtn {display:grid;grid-template-columns:17px 3.2ch;justify-content:center;justify-items:center}
+#stopBtn:disabled {background:#ffffff07;color:var(--muted);opacity:.55}
+@container (max-width:380px){
+  #genRow {grid-template-columns:54px minmax(0,1fr) 56px 38px 38px;gap:4px}
+}
+@container (max-width:270px){
+  #genRow {grid-template-columns:44px minmax(0,1fr) 39px 32px 32px}
+  #repeatBtn {display:flex}
+  #repeatBtn svg,#genIcon {display:none}
+}
 .gen-row button {min-width:36px;height:47px;border:var(--line);background:#ffffff07;color:var(--label);font-size:13px;padding:0 9px;border-radius:12px}
 #btnGenerate {flex:1;position:relative;isolation:isolate;overflow:hidden;border:0;gap:8px;font-size:15px;font-weight:650;color:#201d22;background:linear-gradient(115deg,#f8edb9,#ffe2ae);box-shadow:0 4px 16px #ffd78010,inset 0 1px #fff8}
-#btnGenerate:before,#btnGenerate:after {content:"";position:absolute;inset:0;z-index:-1}
-#btnGenerate:after {background:linear-gradient(110deg,transparent 30%,#ffffff80,transparent 70%);transform:translateX(-110%)}
-#btnGenerate:hover {transform:translateY(-2px);box-shadow:0 6px 24px #ffd78024}
-#btnGenerate:hover:after {animation:gleam .8s var(--ease)}
-#btnGenerate:active {transform:scale(.97)}
+#btnGenerate:before {content:"";position:absolute;inset:0;z-index:-1}
+#btnGenerate:hover {box-shadow:0 6px 24px #ffd78024}
 #btnGenerate:before {background:#ebae5e66;transform-origin:left;transform:scaleX(var(--progress,0));transition:none}
-#btnGenerate.running #genIcon {animation:twirl 2.6s ease-in-out infinite}
 #genIcon {padding:0;color:inherit}
 #stopBtn {background:#fb748820;color:#ff9eac}
 .pane-resizer {background:#ffffff08;width:5px}
