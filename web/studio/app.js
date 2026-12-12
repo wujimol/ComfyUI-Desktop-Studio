@@ -258,7 +258,7 @@
         check("减少动画",state.calm,v=>{state.calm=v;document.body.classList.toggle("calm",v);saveState();}),
         check("完成时播放轻提示音",state.chime,v=>{state.chime=v;if(v)ring();saveState();}),
         check("提示词高亮",state.color,v=>{state.color=v;paint();saveState();}),
-        check("预览后自动加载原图",state.original,v=>{state.original=v;saveState();renderedMainUrl="";renderViewerAndHistory();}),
+        check("主画布直接显示原图",state.original,v=>{state.original=v;saveState();renderedMainUrl="";renderViewerAndHistory();}),
         action("恢复默认栏宽",()=>{$("paneResizer").ondblclick();sheet.close();}),
         el("small","仅导出当前提示词、固定词及参数。图片、历史、队列和参考图不导出。换主机后可在这里导入。"),
         row(action("导出设置",()=>{
@@ -370,29 +370,67 @@
     currentIndex=Math.min(currentIndex,Math.max(0,list.length-1));
     go(currentIndex,false,list);
   }
-  // Place a decoded frame underneath the current one. Only the old frame
-  // fades out, so the canvas never shows through between opaque images.
+  // Measure before detaching the ID: both the fitted size and the lightbox
+  // transform are ID-dependent. Freeze the outgoing pixels in host coordinates.
   function swapFrame(id,next,animate=true){
     const old=$(id),host=old.parentElement;
-    host.querySelector(".outgoing-image")?.remove();
     const fade=animate && old.naturalWidth && old.offsetWidth &&
       !document.body.classList.contains("calm") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const box=fade && old.getBoundingClientRect();
+    const bounds=fade && host.getBoundingClientRect();
     next.id=id;next.alt=old.alt;next.className=old.className;
-    old.removeAttribute("id");
     if(!fade){
+      host.querySelectorAll(".outgoing-image").forEach(n=>n.remove());
       old.replaceWith(next);
       return;
     }
-    const box=old.getBoundingClientRect(),bounds=host.getBoundingClientRect();
+    old.removeAttribute("id");
     old.className="outgoing-image";
     old.alt="";old.setAttribute("aria-hidden","true");
+    old.style.cssText="position:absolute;pointer-events:none;transform:none;transition:none";
     Object.assign(old.style,{
       left:(box.left-bounds.left)+"px",top:(box.top-bounds.top)+"px",
-      width:box.width+"px",height:box.height+"px",transform:"none"
+      width:box.width+"px",height:box.height+"px"
     });
+    // Earlier transitions stay on top until they finish, even during fast paging.
     old.before(next);
-    const animation=old.animate([{opacity:1},{opacity:0}],{duration:190,easing:"ease-in-out",fill:"forwards"});
+    const animation=old.animate([{opacity:1},{opacity:0}],{duration:160,easing:"ease-out",fill:"forwards"});
     animation.onfinish=animation.oncancel=()=>old.remove();
+  }
+  const warmFrames=new Map();
+  function frameUrl(item,original){
+    return original?imageUrl(item)+"&t="+(item.mtime||0):previewUrl(item);
+  }
+  function loadFrame(src,priority="high"){
+    const image=warmFrames.get(src)||new Image();
+    warmFrames.delete(src);
+    image.fetchPriority=priority;
+    if(!image.hasAttribute("src"))image.src=src;
+    return image;
+  }
+  function preloadNeighbors(items,original){
+    const urls=items.filter(Boolean).map(item=>frameUrl(item,original));
+    for(const key of warmFrames.keys())if(!urls.includes(key))warmFrames.delete(key);
+    if(navigator.connection?.saveData)return;
+    for(const url of urls)if(!warmFrames.has(url))warmFrames.set(url,loadFrame(url,"low"));
+  }
+  async function showMainFrame(item,id,original,adjacent){
+    const incoming=loadFrame(frameUrl(item,original));
+    try {await incoming.decode();}
+    catch {
+      if(id!==displayId)return;
+      if(!original)return showMainFrame(item,id,true,adjacent);
+      $("imageNote").textContent="原图加载失败";renderedMainUrl="";return;
+    }
+    if(id!==displayId)return;
+    incoming.dataset.key=imgKey(item);
+    swapFrame("mainImage",incoming);
+    incoming.classList.add("visible");
+    bindMainImage(incoming);
+    $("imageNote").textContent=(original?"原图":"预览")+" · "+incoming.naturalWidth+" × "+incoming.naturalHeight;
+    setTimeout(()=>{
+      if(id===displayId)preloadNeighbors(adjacent,original);
+    },400);
   }
   function go(idx,scroll=true,list=visibleImages()){
     if(list.length&&(idx<0||idx>=list.length))return;
@@ -407,43 +445,24 @@
     if(!item){
       displayId++;renderedMainUrl="";main.removeAttribute("src");main.classList.remove("visible");
       $("imageNote").textContent="";$("stageInfo").textContent=recentImages.length?"没有符合筛选的图片":"准备就绪";
-      main.parentElement.querySelector(".outgoing-image")?.remove();return;
+      main.parentElement.querySelectorAll(".outgoing-image").forEach(n=>n.remove());return;
     }
     $("stageInfo").textContent=(idx+1)+" / "+list.length+"    ·    "+(styles(item).join(" + ")||item.filename);
     $("stageInfo").title=item.filename;
     markStar($("btnStarCur"),favSet.has(selectedKey));
-    if(!$("lightbox").classList.contains("hidden"))openOriginal(item);
-    const url=previewUrl(item);
+    const url=frameUrl(item,state.original);
     if(renderedMainUrl===url)return;
-    renderedMainUrl=url;const id=++displayId;
-    $("imageNote").textContent="加载中";
-    const fetchImage=(src,original)=>{
-      const incoming=new Image();
-      incoming.onload=async()=>{
-        if(displayId!==id)return;
-        try {await incoming.decode();} catch {if(!incoming.naturalWidth)return incoming.onerror();}
-        if(displayId!==id)return;
-        incoming.onload=incoming.onerror=null;
-        const sameItem=$("mainImage").dataset.key===selectedKey;
-        incoming.dataset.key=selectedKey;
-        swapFrame("mainImage",incoming,!sameItem);
-        incoming.classList.add("visible");
-        bindMainImage(incoming);
-        $("imageNote").textContent=(original?"原图":"预览")+" · "+incoming.naturalWidth+" × "+incoming.naturalHeight;
-        if(!original)setTimeout(()=>{
-          if(displayId!==id)return;
-          if(state.original)fetchImage(imageUrl(item),true);
-          for(const adj of [list[idx-1],list[idx+1]])if(adj){const next=new Image();next.fetchPriority="low";next.src=previewUrl(adj);}
-        },350);
-      };
-      incoming.onerror=()=>{
-        if(id!==displayId)return;
-        if(!original)fetchImage(imageUrl(item),true);
-        else{$("imageNote").textContent="原图加载失败";renderedMainUrl="";}
-      };
-      incoming.src=src;
-    };
-    fetchImage(url,false);
+    if(!$("lightbox").classList.contains("hidden"))openOriginal(item);
+    renderedMainUrl=url;
+    const id=++displayId;
+    if(main.getAttribute("src")===url && main.naturalWidth){
+      $("imageNote").textContent=(state.original?"原图":"预览")+" · "+main.naturalWidth+" × "+main.naturalHeight;
+      return;
+    }
+    setTimeout(()=>{
+      if(displayId===id && renderedMainUrl===url && $("mainImage").dataset.key!==imgKey(item))$("imageNote").textContent="加载中";
+    },350);
+    showMainFrame(item,id,state.original,[list[idx-1],list[idx+1]]);
   }
   function imageMenu(item){
     panel("图片操作").append(el("small",item.filename),action("复用生成参数",()=>{sheet.close();importStudioHistoryItem(item);}),
@@ -470,25 +489,26 @@
   let originalRequest=0;
   async function openOriginal(item){
     if(!item)return;
-    const request=++originalRequest, box=$("lightbox"), incoming=new Image();
+    const request=++originalRequest,box=$("lightbox");
     const opening=box.classList.contains("hidden");
-    if(opening){
-      box.querySelector(".outgoing-image")?.remove();
-      const main=$("mainImage"),img=$("lightboxImg");
-      if(main.dataset.key===imgKey(item)&&main.naturalWidth){
-        img.src=main.currentSrc||main.src;
-        img.onload=()=>zoomAt(0);
-      }else img.removeAttribute("src");
-    }
-    box.classList.remove("hidden");$("zoomText").textContent="读取原图…";
-    incoming.src=imageUrl(item);
+    const src=frameUrl(item,true);
+    const incoming=new Image();
+    incoming.src=src;
+    const mainId=displayId;
+    if(!opening)$("zoomText").textContent="读取原图…";
     try {await incoming.decode();}
-    catch {if(request===originalRequest)$("zoomText").textContent="原图读取失败";return;}
-    if(request!==originalRequest || box.classList.contains("hidden"))return;
+    catch {
+      if(request===originalRequest && mainId===displayId)showToast("原图读取失败");
+      return;
+    }
+    if(request!==originalRequest || mainId!==displayId || (!opening && box.classList.contains("hidden")))return;
     pan=null;
+    incoming.style.transition="none";
     swapFrame("lightboxImg",incoming,!opening);
     bindOriginalImage(incoming);
     zoomAt(0);
+    box.classList.remove("hidden");
+    requestAnimationFrame(()=>requestAnimationFrame(()=>incoming.style.removeProperty("transition")));
   }
   function bindMainImage(img){
     img.oncontextmenu=e=>{e.preventDefault();if(currentItem())imageMenu(currentItem());};
@@ -2718,6 +2738,7 @@
 
     window.addEventListener("keydown", (e) => {
       if(sheet.open)return;
+      if(e.key==="Escape")originalRequest++;
       if (document.activeElement && ["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)) return;
       if(e.key==="Tab"&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&$("lightbox").classList.contains("hidden")&&
          (document.activeElement===document.body||$("studioApp").classList.contains("focus")||$("centerPane").contains(document.activeElement))){

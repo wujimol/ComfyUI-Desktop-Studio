@@ -115,9 +115,9 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 .stage-info {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em;color:#aeb6cc;font-variant-numeric:tabular-nums}
 .stage-canvas {padding:6px 14px 16px;overflow:hidden}
 #mainImage {border-radius:10px;box-shadow:0 16px 48px #03041266}
-.lightbox:not(.hidden),.toast:not(.hidden) {animation:reveal .27s var(--ease)}
+.toast:not(.hidden) {animation:reveal .27s var(--ease)}
 .outgoing-image {position:absolute;z-index:1;pointer-events:none;max-width:none;max-height:none;object-fit:contain}
-.stage-canvas .outgoing-image {border-radius:10px}
+.stage-canvas .outgoing-image {border-radius:10px;display:block}
 #lightbox .outgoing-image {max-width:none;max-height:none;border-radius:0;box-shadow:none}
 .stage-tools.floating,#imageNote,#fresh,.lightbox-bar {position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;bottom:22px;border-radius:16px;border:1px solid #ffffff20;padding:5px;background:#121624d9;backdrop-filter:blur(16px);box-shadow:0 8px 32px #0004;z-index:5;transition:opacity .22s,transform .25s var(--ease)}
 .floating button {background:none;border:none}
