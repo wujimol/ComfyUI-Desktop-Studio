@@ -1357,17 +1357,6 @@ input[type="number"]:focus, select:focus, .text-input:focus {
 }
 #mainImage.visible { display: block; }
 
-.live-preview {
-  position: absolute;
-  inset: 16px;
-  margin: auto;
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 32px);
-  object-fit: contain;
-  border-radius: 12px;
-  pointer-events: none;
-}
-
 .empty-stage {
   text-align: center;
   color: var(--muted);

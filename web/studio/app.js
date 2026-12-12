@@ -292,7 +292,6 @@
     const params=new URLSearchParams({filename:im.filename,subfolder:im.subfolder||"",size,t:im.mtime||0});
     return "/studio/api/preview?"+params;
   }
-  function hideLivePreview(){$("livePreview").classList.add("hidden");}
   function following(){return !currentIndex&&!styleFilter&&!hours&&!favOnly&&!unseen&&$("lightbox").classList.contains("hidden")&&!$("studioApp").classList.contains("focus");}
   function receive(items){
     const follow=following(),old=currentItem(),keys=new Set(items.map(imgKey));
@@ -371,6 +370,30 @@
     currentIndex=Math.min(currentIndex,Math.max(0,list.length-1));
     go(currentIndex,false,list);
   }
+  // Place a decoded frame underneath the current one. Only the old frame
+  // fades out, so the canvas never shows through between opaque images.
+  function swapFrame(id,next,animate=true){
+    const old=$(id),host=old.parentElement;
+    host.querySelector(".outgoing-image")?.remove();
+    const fade=animate && old.naturalWidth && old.offsetWidth &&
+      !document.body.classList.contains("calm") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    next.id=id;next.alt=old.alt;next.className=old.className;
+    old.removeAttribute("id");
+    if(!fade){
+      old.replaceWith(next);
+      return;
+    }
+    const box=old.getBoundingClientRect(),bounds=host.getBoundingClientRect();
+    old.className="outgoing-image";
+    old.alt="";old.setAttribute("aria-hidden","true");
+    Object.assign(old.style,{
+      left:(box.left-bounds.left)+"px",top:(box.top-bounds.top)+"px",
+      width:box.width+"px",height:box.height+"px",transform:"none"
+    });
+    old.before(next);
+    const animation=old.animate([{opacity:1},{opacity:0}],{duration:190,easing:"ease-in-out",fill:"forwards"});
+    animation.onfinish=animation.oncancel=()=>old.remove();
+  }
   function go(idx,scroll=true,list=visibleImages()){
     if(list.length&&(idx<0||idx>=list.length))return;
     currentIndex=idx;
@@ -384,9 +407,8 @@
     if(!item){
       displayId++;renderedMainUrl="";main.removeAttribute("src");main.classList.remove("visible");
       $("imageNote").textContent="";$("stageInfo").textContent=recentImages.length?"没有符合筛选的图片":"准备就绪";
-      hideLivePreview();return;
+      main.parentElement.querySelector(".outgoing-image")?.remove();return;
     }
-    if(scroll||!following())hideLivePreview();
     $("stageInfo").textContent=(idx+1)+" / "+list.length+"    ·    "+(styles(item).join(" + ")||item.filename);
     $("stageInfo").title=item.filename;
     markStar($("btnStarCur"),favSet.has(selectedKey));
@@ -394,13 +416,19 @@
     const url=previewUrl(item);
     if(renderedMainUrl===url)return;
     renderedMainUrl=url;const id=++displayId;
-    main.classList.add("loading");$("imageNote").textContent="加载中";
+    $("imageNote").textContent="加载中";
     const fetchImage=(src,original)=>{
       const incoming=new Image();
-      incoming.onload=()=>{
+      incoming.onload=async()=>{
         if(displayId!==id)return;
-        main.src=src;main.classList.remove("loading");main.classList.add("visible");
-        if(!original)pulse(main,"arrive");
+        try {await incoming.decode();} catch {if(!incoming.naturalWidth)return incoming.onerror();}
+        if(displayId!==id)return;
+        incoming.onload=incoming.onerror=null;
+        const sameItem=$("mainImage").dataset.key===selectedKey;
+        incoming.dataset.key=selectedKey;
+        swapFrame("mainImage",incoming,!sameItem);
+        incoming.classList.add("visible");
+        bindMainImage(incoming);
         $("imageNote").textContent=(original?"原图":"预览")+" · "+incoming.naturalWidth+" × "+incoming.naturalHeight;
         if(!original)setTimeout(()=>{
           if(displayId!==id)return;
@@ -411,7 +439,7 @@
       incoming.onerror=()=>{
         if(id!==displayId)return;
         if(!original)fetchImage(imageUrl(item),true);
-        else{$("imageNote").textContent="原图加载失败";main.classList.remove("loading");renderedMainUrl="";}
+        else{$("imageNote").textContent="原图加载失败";renderedMainUrl="";}
       };
       incoming.src=src;
     };
@@ -439,14 +467,51 @@
     img.style.transform="translate(-50%,-50%) translate("+dx+"px,"+dy+"px) scale("+zoom+")";
     $("zoomText").textContent=img.naturalWidth+" × "+img.naturalHeight+" · "+Math.round(zoom*100)+"%";
   }
-  function openOriginal(item){
+  let originalRequest=0;
+  async function openOriginal(item){
     if(!item)return;
-    const img=$("lightboxImg");
-    $("lightbox").classList.remove("hidden");$("zoomText").textContent="读取原图…";
-    img.style.visibility="hidden";
-    img.onload=()=>{zoomAt(0);img.style.visibility="visible";};
-    img.onerror=()=>{$("zoomText").textContent="原图读取失败";};
-    img.src=imageUrl(item);
+    const request=++originalRequest, box=$("lightbox"), incoming=new Image();
+    const opening=box.classList.contains("hidden");
+    if(opening){
+      box.querySelector(".outgoing-image")?.remove();
+      const main=$("mainImage"),img=$("lightboxImg");
+      if(main.dataset.key===imgKey(item)&&main.naturalWidth){
+        img.src=main.currentSrc||main.src;
+        img.onload=()=>zoomAt(0);
+      }else img.removeAttribute("src");
+    }
+    box.classList.remove("hidden");$("zoomText").textContent="读取原图…";
+    incoming.src=imageUrl(item);
+    try {await incoming.decode();}
+    catch {if(request===originalRequest)$("zoomText").textContent="原图读取失败";return;}
+    if(request!==originalRequest || box.classList.contains("hidden"))return;
+    pan=null;
+    swapFrame("lightboxImg",incoming,!opening);
+    bindOriginalImage(incoming);
+    zoomAt(0);
+  }
+  function bindMainImage(img){
+    img.oncontextmenu=e=>{e.preventDefault();if(currentItem())imageMenu(currentItem());};
+    img.onclick = () => $("btnFullscreen").click();
+    img.draggable = true;
+    img.ondragstart = (ev) => {
+      const list = visibleImages();
+      if (!list.length) return;
+      const item = list[currentIndex];
+      draggedStudioItem = item;
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = "copy";
+        try {
+          ev.dataTransfer.setData("application/x-studio-image", JSON.stringify(item));
+          ev.dataTransfer.setData("text/plain", item.filename || "");
+        } catch (_) {}
+      }
+    };
+    img.ondragend = () => {
+      draggedStudioItem = null;
+      const impOv = $("importDropOverlay");
+      if (impOv) impOv.classList.add("hidden");
+    };
   }
   function bindGallery(){
     $("btnFullscreen").onclick=()=>openOriginal(currentItem());
@@ -495,17 +560,18 @@
       $("centerPane").classList.remove("quiet");clearTimeout(quietTimer);
       quietTimer=setTimeout(()=>{if(!document.querySelector(".floating:hover"))$("centerPane").classList.add("quiet");},1800);
     };
-    const img=$("lightboxImg");
+    bindOriginalImage($("lightboxImg"));
+    $("lightbox").addEventListener("wheel",e=>{
+      e.preventDefault();zoomAt(zoom*Math.exp(-e.deltaY*.0015),e.clientX-innerWidth/2,e.clientY-innerHeight/2);
+    },{passive:false});
+    document.querySelectorAll("[data-zoom]").forEach(b=>b.onclick=()=>zoomAt(+b.dataset.zoom));
+  }
+  function bindOriginalImage(img){
     img.draggable=false;
     img.ondblclick=()=>zoomAt(0);
     img.onpointerdown=e=>{pan={x:e.clientX-dx,y:e.clientY-dy};img.setPointerCapture(e.pointerId);};
     img.onpointermove=e=>{if(pan){dx=e.clientX-pan.x;dy=e.clientY-pan.y;zoomAt(zoom);}};
     img.onlostpointercapture=()=>{pan=null;};
-    $("lightbox").addEventListener("wheel",e=>{
-      e.preventDefault();zoomAt(zoom*Math.exp(-e.deltaY*.0015),e.clientX-innerWidth/2,e.clientY-innerHeight/2);
-    },{passive:false});
-    document.querySelectorAll("[data-zoom]").forEach(b=>b.onclick=()=>zoomAt(+b.dataset.zoom));
-    $("mainImage").oncontextmenu=e=>{e.preventDefault();if(currentItem())imageMenu(currentItem());};
   }
 
   function fillSelect(sel, items, preferred) {
@@ -1380,7 +1446,7 @@
     $("btnGenerate").style.setProperty("--progress",pct/100);
     setStatus("busy",sampling?hudPercent+"%":rank>=2?title:"生成中");
   }
-  function setGeneratingUI(running,keepPreview=false){
+  function setGeneratingUI(running){
     hudPhase=0;hudStep=0;hudPercent=null;lastStepAt=0;
     isGenerating=running;
     $("btnGenerate").classList.toggle("running",running);
@@ -1389,7 +1455,6 @@
     if (!running) {
       $("hudFill").style.width = "0%";
       $("hudFill").classList.remove("indeterminate");
-      if (!keepPreview) hideLivePreview();
     }
   }
 
@@ -1582,26 +1647,11 @@
   function connectWS() {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     ws = new WebSocket(`${proto}//${location.host}/ws?clientId=${encodeURIComponent(clientId)}`);
-    ws.binaryType = "arraybuffer";
     ws.onopen = () => { if (!isGenerating) setStatus("online", "在线"); };
     ws.onclose = () => { setStatus("error", "重连中"); setTimeout(connectWS, 2500); };
     ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") {
-        if (ev.data.byteLength > 8 && isGenerating && following()) {
-          const view = new DataView(ev.data);
-          const tp = view.getUint32(0);
-          if (tp === 1 || tp === 2) {
-            const fmt = view.getUint32(4) === 2 ? "image/png" : "image/jpeg";
-            const url = URL.createObjectURL(new Blob([ev.data.slice(8)], { type: fmt }));
-            const lp = $("livePreview");
-            if (lp._oldUrl) URL.revokeObjectURL(lp._oldUrl);
-            lp._oldUrl = url;
-            lp.src = url;
-            lp.classList.remove("hidden");
-          }
-        }
-        return;
-      }
+      // The studio only displays finished images. Keep JSON progress events.
+      if (typeof ev.data !== "string") return;
       let msg;
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
       if(!activePromptId || (msg.data?.prompt_id && msg.data.prompt_id!==activePromptId))return;
@@ -2652,26 +2702,7 @@
       a.click();
     };
     bindGallery();
-    $("mainImage").onclick = () => $("btnFullscreen").click();
-    $("mainImage").draggable = true;
-    $("mainImage").ondragstart = (ev) => {
-      const list = visibleImages();
-      if (!list.length) return;
-      const item = list[currentIndex];
-      draggedStudioItem = item;
-      if (ev.dataTransfer) {
-        ev.dataTransfer.effectAllowed = "copy";
-        try {
-          ev.dataTransfer.setData("application/x-studio-image", JSON.stringify(item));
-          ev.dataTransfer.setData("text/plain", item.filename || "");
-        } catch (_) {}
-      }
-    };
-    $("mainImage").ondragend = () => {
-      draggedStudioItem = null;
-      const impOv = $("importDropOverlay");
-      if (impOv) impOv.classList.add("hidden");
-    };
+    bindMainImage($("mainImage"));
     $("lightbox").onclick = (e) => { if (e.target === $("lightbox")) $("lightbox").classList.add("hidden"); };
     $("btnLbClose").onclick = () => $("lightbox").classList.add("hidden");
     $("btnLbSave").onclick = () => $("btnSaveImg").click();
