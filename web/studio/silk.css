@@ -69,7 +69,7 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 #tagTip {position:fixed;z-index:1450;pointer-events:none;padding:7px 11px;background:#202637;border:var(--line);box-shadow:0 12px 32px #0007;border-radius:10px;color:var(--label);animation:rise .16s var(--ease)}
 .prompt-footer {gap:12px}
 .tok-track {height:2px} .tok-fill {transition:width .28s var(--ease)}
-.ac-popup {background:#1b2031;animation:rise .14s var(--ease)}
+.ac-popup {background:#1b2031;scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior:contain}
 .ac-row.used {opacity:.65}
 .params-drawer {position:relative;z-index:6}
 /* Keep one fixed inline size across sections, including scrollable panels. */

@@ -1750,6 +1750,7 @@
   }
 
   let worker, ready=false, queryId=0, acTimer, paintFrame;
+  let acPending=false, queuedPick=null, blurTimer;
   const dict=new Map(), asked=new Set();
   function readList(key) {
     try {return JSON.parse(localStorage.getItem(key)||"[]");} catch {return [];}
@@ -1762,12 +1763,21 @@
     if(!bootstrap.has_autocomplete)return;
     try {
       worker=new Worker("/studio/assets/tags.worker.js?v=3.0");
-      worker.onerror=()=>{ready=false;};
+      worker.onerror=()=>{ready=false;hideAutocomplete();};
       worker.onmessage=({data:d})=>{
         if(d.ready){ready=true;paint();return;}
         if(d.info){for(const [k,v] of d.info)dict.set(k,v);paint();return;}
         if(d.id!==queryId || !d.list || document.activeElement!==$("promptEditor"))return;
-        acMatches=d.list;acActiveIdx=0;renderAutocomplete();
+        acPending=false;
+        const pick=queuedPick;
+        queuedPick=null;
+        acMatches=d.list;
+        acActiveIdx=0;
+        if(pick && edSelectionUnchanged(pick)){
+          const match=pick.tag ? acMatches.find(m=>m.tag===pick.tag) : acMatches[0];
+          if(match)return applyAutocomplete(match.tag);
+        }
+        renderAutocomplete();
       };
     } catch {ready=false;}
   }
@@ -1929,17 +1939,22 @@
     const pop = $("acPopup");
     if (!ed || !pop || pop.classList.contains("hidden")) return;
 
-    const { x, y, lineHeight, rect } = getCaretViewportCoords(ed, ed.selectionStart || 0);
+    // Anchor horizontally to the beginning of the tag, not each typed character.
+    const pos=ed.selectionStart || 0;
+    const before=ed.value.slice(0,pos);
+    const start=Math.max(before.lastIndexOf(","),before.lastIndexOf("\n"))+1;
+    const { x, y, lineHeight, rect } = getCaretViewportCoords(ed,pos);
+    const origin=start===pos?{x,y}:getCaretViewportCoords(ed,start);
     const popW = Math.max(340, Math.min(520, Math.round(rect.width)));
     pop.style.width = popW + "px";
 
-    const left = Math.max(8, Math.min(x, window.innerWidth - popW - 8));
+    const left = Math.max(8, Math.min(origin.y===y?origin.x:rect.left, window.innerWidth - popW - 8));
     const gap = 6;
     const spaceBelow = window.innerHeight - (y + lineHeight + gap) - 8;
     const spaceAbove = y - gap - 8;
 
     pop.style.maxHeight = "280px";
-    const needH = Math.min(pop.scrollHeight || 260, 280);
+    const needH = 280;
 
     let top;
     if (spaceBelow >= needH || spaceBelow >= spaceAbove) {
@@ -1956,8 +1971,31 @@
     pop.style.top = Math.round(top) + "px";
   }
 
+  function edSelectionUnchanged(pick){
+    const ed=$("promptEditor");
+    return ed.selectionStart===pick.start && ed.selectionEnd===pick.end;
+  }
+
+  function selectCompletion(tag){
+    if(!acPending)return applyAutocomplete(tag || acMatches[acActiveIdx].tag);
+    const ed=$("promptEditor");
+    queuedPick={tag,start:ed.selectionStart,end:ed.selectionEnd};
+  }
+
+  function highlightCompletion(){
+    const pop=$("acPopup");
+    pop.querySelector(".ac-row.active")?.classList.remove("active");
+    const active=pop.children[acActiveIdx];
+    if(!active)return;
+    active.classList.add("active");
+    if(active.offsetTop<pop.scrollTop)pop.scrollTop=active.offsetTop;
+    else if(active.offsetTop+active.offsetHeight>pop.scrollTop+pop.clientHeight)
+      pop.scrollTop=active.offsetTop+active.offsetHeight-pop.clientHeight;
+  }
+
   function hideAutocomplete() {
     queryId++;clearTimeout(acTimer);
+    acPending=false;queuedPick=null;
     $("acPopup").classList.add("hidden");
     acMatches = [];
   }
@@ -1968,7 +2006,7 @@
       pop.classList.add("hidden");
       return;
     }
-    pop.innerHTML = "";
+    const rows=document.createDocumentFragment();
     const used=new Set($("promptEditor").value.split(/[,\n]/).map(tagKey));
     acMatches.forEach((m, i) => {
       const row = document.createElement("div");
@@ -2008,18 +2046,20 @@
       row.append(left, right);
       row.onmousedown = (ev) => {
         ev.preventDefault();
-        applyAutocomplete(m.tag);
+        selectCompletion(m.tag);
       };
-      pop.appendChild(row);
+      rows.appendChild(row);
     });
+    pop.replaceChildren(rows);
+    pop.scrollTop=0;
     pop.classList.remove("hidden");
     positionAutocomplete();
-    const activeEl = pop.querySelector(".ac-row.active");
-    if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
+    highlightCompletion();
   }
 
   function updateAutocomplete() {
     clearTimeout(acTimer);const id=++queryId;
+    acPending=false;queuedPick=null;
     const ed = $("promptEditor");
     const pos = ed.selectionStart || 0;
     const before = ed.value.slice(0, pos);
@@ -2044,8 +2084,9 @@
     }
 
     if(ready){
-      $("acPopup").classList.add("hidden");acMatches=[];
-      acTimer=setTimeout(()=>worker.postMessage({query:seg,id,recent:readList("studio3.tags")}),60);
+      // Keep the previous list painted until this query is ready.
+      acPending=true;
+      acTimer=setTimeout(()=>worker.postMessage({query:seg,id,recent:readList("studio3.tags")}),35);
       return;
     }
     acMatches=FALLBACK_TAGS.filter(t=>t.lower.includes(seg)).slice(0,18);
@@ -2229,7 +2270,8 @@
       else updateAutocomplete();
 
     };
-    ed.onblur = () => setTimeout(hideAutocomplete, 120);
+    ed.onblur = () => {blurTimer=setTimeout(hideAutocomplete,120);};
+    ed.addEventListener("focus",()=>{clearTimeout(blurTimer);if(acPending)updateAutocomplete();});
     ed.addEventListener("scroll", () => {
       if (!$("acPopup").classList.contains("hidden")) positionAutocomplete();
     });
@@ -2264,23 +2306,26 @@
         return;
       }
 
+      if(acPending && e.key==="Escape"){
+        e.preventDefault();hideAutocomplete();return;
+      }
       const acVisible = acMatches.length > 0 && !$("acPopup").classList.contains("hidden");
       if (acVisible) {
         if (e.key === "ArrowDown") {
           e.preventDefault();
           acActiveIdx = (acActiveIdx + 1) % acMatches.length;
-          renderAutocomplete();
+          highlightCompletion();
           return;
         }
         if (e.key === "ArrowUp") {
           e.preventDefault();
           acActiveIdx = (acActiveIdx - 1 + acMatches.length) % acMatches.length;
-          renderAutocomplete();
+          highlightCompletion();
           return;
         }
         if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
           e.preventDefault();
-          applyAutocomplete(acMatches[acActiveIdx].tag);
+          selectCompletion(acPending && acActiveIdx!==0 ? acMatches[acActiveIdx].tag : null);
           return;
         }
         if (e.key === "Escape") {
