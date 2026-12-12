@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Desktop Studio · ComfyUI</title>
+  <title>画室 3.0 · Desktop Studio · ComfyUI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2313152C'/%3E%3Crect x='2' y='2' width='60' height='60' rx='13' fill='none' stroke='%23F5F3C2' stroke-opacity='0.55' stroke-width='2.5'/%3E%3Cpath d='M32 12 C34.5 24 40 29.5 52 32 C40 34.5 34.5 40 32 52 C29.5 40 24 34.5 12 32 C24 29.5 29.5 24 32 12 Z' fill='%23F5F3C2'/%3E%3Ccircle cx='47' cy='17' r='3.2' fill='%23F5F3C2' fill-opacity='0.8'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/studio/assets/style.css?v=2.1.0-dock" />
+  <link rel="stylesheet" href="/studio/assets/style.css?v=3.0" />
+  <link rel="stylesheet" href="/studio/assets/silk.css?v=3.0" />
 </head>
 <body>
   <div id="studioApp">
@@ -13,41 +14,44 @@
     <aside class="left-pane" id="leftPane">
       <!-- Top Mode & Status Bar -->
       <header class="left-header">
-        <div class="mode-pills">
-          <button class="mode-pill active" id="pillSplit" type="button">分体 (Anima/Flux)</button>
-          <button class="mode-pill" id="pillCkpt" type="button">整合包 (Ckpt)</button>
-        </div>
-        <div class="header-right">
+        <div class="brand"><i data-icon="spark"></i>画室 <small>STUDIO &nbsp; 3.0</small></div>
+        <div class="header-right"><button id="settings" title="画室设置与导入导出" data-icon="gear"></button>
           <div class="status-badge" id="statusBadge" title="连接状态">
             <span class="dot" id="statusDot"></span>
             <span id="statusText">连接中</span>
           </div>
-          <a class="mini-icon-link" href="/mobile" title="打开手机端界面">📱</a>
-          <a class="mini-icon-link" href="/" title="返回 ComfyUI 节点界面">🧩</a>
+          <a class="mini-icon-link" href="/mobile" title="打开手机端界面"><i data-icon="phone"></i></a>
+          <a class="mini-icon-link" href="/" title="返回 ComfyUI 节点界面"><i data-icon="nodes"></i></a>
         </div>
       </header>
 
       <!-- Positive / Negative Segmented Tabs -->
-      <div class="prompt-tabs">
-        <button class="prompt-tab tab-pos active" id="tabPos" type="button">✦ 正面提示词</button>
-        <button class="prompt-tab tab-neg" id="tabNeg" type="button">⊘ 负面提示词</button>
+      <div class="prompt-tabs"><span class="glide"></span>
+        <button class="prompt-tab tab-pos active" id="tabPos" type="button">正面提示词</button>
+        <button class="prompt-tab tab-neg" id="tabNeg" type="button">负面提示词</button>
       </div>
 
-      <!-- Prompt Editor Card -->
+      <div class="editor-bar">
+        <button id="pin" title="固定正面前后缀" data-icon="pin">固定词</button>
+        <button id="recall" title="提示词历史" data-icon="clock">最近</button>
+        <button id="findOpen" title="搜索提示词 Ctrl + F" data-icon="search"></button>
+        <span id="editorStatus"></span>
+      </div>
+      <div id="searchBox" class="strip hidden"><input id="findText" placeholder="搜索当前提示词" /><button id="findNext">下一处</button><button id="findClose" data-icon="close" title="关闭搜索"></button></div>
       <div class="prompt-card" id="promptCard">
         <div class="prompt-toolbar">
-          <span class="prompt-hint" id="promptHint">Enter 生图 · Shift+Enter 换行 · Ctrl+↑↓ 调权重</span>
+          <span class="prompt-hint" id="promptHint" title="Ctrl+Enter 生图 · Shift+Enter 换行 · Ctrl+↑↓ 调权重">Ctrl+↑↓ 调权重</span>
           <div class="prompt-actions">
             <label class="inline-chk" title="开启后按 Enter 直接生成，Shift+Enter 换行；补全框展开时 Enter 仅用于选词">
               <input type="checkbox" id="chkEnterGen" />
               <span>回车生图</span>
             </label>
-            <button class="ghost-btn" id="btnPastePrompt" type="button" title="从剪贴板粘贴">📋 粘贴</button>
+            <button class="ghost-btn" id="btnPastePrompt" type="button" title="从剪贴板粘贴">粘贴</button>
             <button class="ghost-btn" id="btnClearPrompt" type="button" title="清空当前框">清空</button>
           </div>
         </div>
         <div class="textarea-wrap">
-          <textarea id="promptEditor" rows="9" spellcheck="false" placeholder="输入或粘贴提示词，例如 @hgkstyle, 1girl, solo..."></textarea>
+          <div id="pigment" aria-hidden="true"></div><textarea aria-label="提示词" id="promptEditor" rows="9" spellcheck="false" placeholder="输入或粘贴提示词，例如 @hgkstyle, 1girl, solo..."></textarea>
           <!-- Autocomplete Popup -->
           <div class="ac-popup hidden" id="acPopup"></div>
         </div>
@@ -74,7 +78,7 @@
               </div>
             </div>
             <div class="card-body" id="secBody-lora">
-              <div class="lora-add-row">
+              <div id="quickLoras" class="strip"></div><div id="quickStrength" class="strip"></div><div class="lora-add-row">
                 <select id="loraPicker" title="选择要挂载的 LoRA"></select>
                 <button class="chip-btn primary-chip" id="btnAddLora" type="button">＋ 添加</button>
               </div>
@@ -263,7 +267,11 @@
               </div>
             </div>
             <div class="card-body" id="secBody-model">
-              <div id="splitFields">
+              <div class="mode-pills">
+          <button class="mode-pill active" id="pillSplit" type="button">分体 (Anima/Flux)</button>
+          <button class="mode-pill" id="pillCkpt" type="button">整合包 (Ckpt)</button>
+        </div>
+        <div id="splitFields">
                 <label class="field-item">
                   <span>主模型 (UNET / Diffusion)</span>
                   <select id="unetSelect"></select>
@@ -319,13 +327,16 @@
         </nav>
       </div>
 
-      <!-- Bottom-Pinned Lavender Generate Button -->
-      <div class="gen-row">
+      <!-- Queue and submit controls -->
+      <div class="gen-row" id="genRow">
+        <button id="queueBtn" title="生成队列" data-icon="list"><span id="waiting">0</span></button>
         <button class="btn-generate" id="btnGenerate" type="button">
-          <span id="genIcon">✨</span>
+          <span id="genIcon" data-icon="spark"></span>
           <span id="genLabel">生成</span>
         </button>
-        <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成">📋</button>
+        <button id="repeatBtn" title="连续生成" data-icon="layers">×1</button>
+        <button id="stopBtn" class="hidden" title="停止当前任务并暂停队列" data-icon="stop"></button>
+        <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成" data-icon="paste"></button>
       </div>
     </aside>
 
@@ -338,22 +349,21 @@
     <main class="center-pane" id="centerPane">
       <div class="stage-overlay-top">
         <div class="stage-info" id="stageInfo">准备就绪</div>
-        <div class="stage-tools">
+        <div class="stage-tools"><button id="focus" title="专注看图 · Tab" data-icon="focus"></button></div></div><div class="stage-tools floating">
           <button class="tool-btn" id="btnPrevImg" type="button" title="上一张 (←)">◀</button>
           <button class="tool-btn" id="btnNextImg" type="button" title="下一张 (→)">▶</button>
           <button class="tool-btn" id="btnStarCur" type="button" title="收藏/取消收藏">☆</button>
           <button class="tool-btn" id="btnSaveImg" type="button" title="下载原图">⬇ 保存</button>
           <button class="tool-btn" id="btnFullscreen" type="button" title="全屏查看">⛶</button>
-        </div>
-      </div>
-
+        <button id="copyImage" title="复制图片" data-icon="copy"></button><button id="reuse" title="复用图片参数" data-icon="reuse"></button></div>
+      <div id="imageNote"></div><button class="hidden" id="fresh"></button>
       <div class="stage-canvas" id="stageCanvas">
         <img id="mainImage" alt="当前生成大图" />
         <img id="livePreview" class="live-preview hidden" alt="实时采样预览" />
         <div class="empty-stage" id="emptyStage">
-          <div class="empty-emoji">🎨</div>
-          <div class="empty-title">ComfyUI 极简画室已就绪</div>
-          <div class="empty-sub">在左侧输入提示词，按 <code>Ctrl + Enter</code> 或点击紫色「✨ 生成」开始出图</div>
+          <div class="empty-emoji"><span class="orbit"></span><i data-icon="spark"></i></div>
+          <div class="empty-title">从一句提示词开始</div>
+          <div class="empty-sub">按 <code>Ctrl + Enter</code> 生成，或拖入原图复用参数</div>
         </div>
       </div>
 
@@ -379,6 +389,8 @@
         <button class="mini-tool" id="btnFilterFav" type="button" title="只看收藏">☆</button>
         <button class="mini-tool" id="btnRefreshHistory" type="button" title="刷新历史">↻</button>
       </div>
+      <div class="rail-actions"><button id="layout" title="单列 / 双列 / 展开图库" data-icon="grid"></button><button id="filters" title="筛选与批量下载" data-icon="filter"></button></div>
+      <div id="selection" class="hidden"><button id="downloadMany"></button><button id="unselect" title="取消多选" data-icon="close"></button></div>
       <div class="history-list" id="historyList"></div>
     </aside>
 
@@ -386,7 +398,9 @@
     <div class="lightbox hidden" id="lightbox">
       <img id="lightboxImg" alt="全屏原图" />
       <div class="lightbox-bar">
-        <button class="chip-btn primary-chip" id="btnLbSave" type="button">⬇ 保存原图</button>
+        <span id="zoomText"></span>
+        <button data-zoom="0">适应</button><button data-zoom="1">100%</button><button data-zoom="2">200%</button><button data-zoom="4">400%</button>
+        <button class="chip-btn primary-chip" id="btnLbSave" type="button">保存原图</button>
         <button class="chip-btn" id="btnLbClose" type="button">关闭 (Esc)</button>
       </div>
     </div>
@@ -394,11 +408,11 @@
     <!-- Right-Click Floating Context Toolbar -->
     <div class="ctx-menu hidden" id="ctxMenu" role="menu">
       <div class="ctx-row">
-        <button class="ctx-btn" id="ctxCopy" type="button">📋 复制</button>
-        <button class="ctx-btn" id="ctxPaste" type="button">📥 粘贴</button>
-        <button class="ctx-btn" id="ctxCut" type="button">✂️ 剪切</button>
+        <button class="ctx-btn" id="ctxCopy" type="button">复制</button>
+        <button class="ctx-btn" id="ctxPaste" type="button">粘贴</button>
+        <button class="ctx-btn" id="ctxCut" type="button">剪切</button>
       </div>
-      <div class="ctx-divider"></div>
+      <button id="ctxDelete" class="ctx-btn">删除标签</button><div class="ctx-divider"></div>
       <div class="ctx-row">
         <button class="ctx-btn ctx-accent" id="ctxWeightUp" type="button" title="Ctrl + ↑">＋ 加权</button>
         <button class="ctx-btn ctx-accent" id="ctxWeightDown" type="button" title="Ctrl + ↓">－ 减权</button>
@@ -409,15 +423,17 @@
     <!-- Global Drag-and-Drop Image Metadata Import Overlay -->
     <div class="import-drop-overlay hidden" id="importDropOverlay" aria-hidden="true">
       <div class="import-drop-card">
-        <div class="import-drop-icon">📥</div>
+        <div class="import-drop-icon"><i data-icon="download"></i></div>
         <div class="import-drop-title">松开鼠标导入图片生成信息</div>
         <div class="import-drop-sub">自动读取提示词 · 种子 · 步数 · CFG · 分辨率 · 底模 · LoRA（支持 ComfyUI / WebUI / NovelAI 原图）</div>
       </div>
     </div>
 
-    <div class="toast hidden" id="toast"></div>
+    <dialog id="sheet"><header><strong id="sheetTitle"></strong><button title="关闭" data-icon="close" id="closeSheet"></button></header><div id="sheetBody"></div></dialog>
+    <div id="tagTip" class="hidden"></div><img id="peek" class="hidden" alt="" />
+    <div role="status" class="toast hidden" id="toast"></div>
   </div>
 
-  <script src="/studio/assets/app.js?v=2.1.1-base"></script>
+  <script src="/studio/assets/app.js?v=3.0"></script>
 </body>
 </html>

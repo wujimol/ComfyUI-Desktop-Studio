@@ -1,3 +1,8 @@
+import asyncio
+import io
+import json
+from functools import lru_cache
+from PIL import Image, ImageOps
 import os
 import time
 from pathlib import Path
@@ -247,13 +252,56 @@ async def handle_bootstrap(request: web.Request) -> web.Response:
     return web.json_response(data, headers={"Cache-Control": "no-store"})
 
 
-async def handle_recent(request: web.Request) -> web.Response:
-    try:
-        limit = int(request.query.get("limit", "60"))
-    except ValueError:
-        limit = 60
-    limit = max(1, min(limit, 150))
 
+@lru_cache(maxsize=384)
+def _image_info(path, stamp):
+    try:
+        with Image.open(path) as img:
+            graph = json.loads(img.info.get("prompt") or "{}")
+            models = [n["inputs"]["lora_name"] for n in graph.values()
+                      if isinstance(n, dict) and isinstance(n.get("inputs"), dict)
+                      and isinstance(n["inputs"].get("lora_name"), str)]
+            return {"width": img.width, "height": img.height, "loras": models}
+    except Exception:
+        return {}
+
+
+def _resize(path, edge):
+    with Image.open(path) as img:
+        img.thumbnail((edge, edge), Image.Resampling.LANCZOS, reducing_gap=2.0)
+        thumb = ImageOps.exif_transpose(img)
+        buf = io.BytesIO()
+        thumb.save(buf, "WEBP", quality=78 if edge == 256 else 92, method=2)
+        return buf.getvalue()
+
+
+_thumb = lru_cache(maxsize=128)(lambda p, t: _resize(p, 256))
+_preview = lru_cache(maxsize=8)(lambda p, t: _resize(p, 1280))
+_image_slots = asyncio.Semaphore(3)
+
+
+async def handle_preview(request):
+    root = Path(folder_paths.get_output_directory()).resolve()
+    filename = request.query.get("filename", "")
+    if not filename or Path(filename).name != filename:
+        raise web.HTTPBadRequest()
+    try:
+        path = (root / request.query.get("subfolder", "") / filename).resolve(strict=True)
+        if not path.is_relative_to(root) or path.suffix.lower() not in IMAGE_EXTS or not path.is_file():
+            raise web.HTTPNotFound()
+        size = request.query.get("size", "256")
+        if size not in ("256", "1280"):
+            raise web.HTTPBadRequest()
+        stamp = path.stat().st_mtime_ns
+        async with _image_slots:
+            data = await asyncio.to_thread(_thumb if size == "256" else _preview, path, stamp)
+        return web.Response(body=data, content_type="image/webp",
+                            headers={"Cache-Control": "private, max-age=3600"})
+    except (OSError, ValueError, RuntimeError):
+        raise web.HTTPNotFound()
+
+
+def _recent(limit):
     out_dir = Path(folder_paths.get_output_directory())
     items = []
     if out_dir.exists():
@@ -278,7 +326,21 @@ async def handle_recent(request: web.Request) -> web.Response:
                 })
 
     items.sort(key=lambda x: x["mtime"], reverse=True)
-    return web.json_response({"images": items[:limit]}, headers={"Cache-Control": "no-store"})
+    recent = items[:limit]
+    for item in recent:
+        path = out_dir / item["subfolder"] / item["filename"]
+        if not path.is_symlink():
+            item.update(_image_info(path, item["mtime"]))
+    return recent
+
+
+async def handle_recent(request: web.Request) -> web.Response:
+    try:
+        limit = max(1, min(int(request.query.get("limit", "60")), 300))
+    except ValueError:
+        limit = 60
+    items = await asyncio.to_thread(_recent, limit)
+    return web.json_response({"images": items}, headers={"Cache-Control": "no-store"})
 
 
 async def handle_status(request: web.Request) -> web.Response:
@@ -351,6 +413,7 @@ def _register_routes() -> None:
     app.router.add_get("/studio/", handle_studio_index)
     app.router.add_get("/studio/assets/{filename}", handle_studio_asset)
     app.router.add_get("/studio/api/bootstrap", handle_bootstrap)
+    app.router.add_get("/studio/api/preview", handle_preview)
     app.router.add_get("/studio/api/recent", handle_recent)
     app.router.add_get("/studio/api/status", handle_status)
 
