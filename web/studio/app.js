@@ -1,6 +1,9 @@
 (() => {
   if (!document.getElementById("studioApp")) return;
-  const STORAGE_KEY = "comfy_desktop_studio_v1";
+  const mossStudio=new URLSearchParams(location.search).get("preset")==="moss8";
+  const mossTurbo="moss_image_base_8step_turbo_lora_v1a.safetensors";
+  const profileSuffix=mossStudio?".moss8":"";
+  const STORAGE_KEY = "comfy_desktop_studio_v1"+profileSuffix;
   const FAV_KEY = "comfy_desktop_studio_favs_v1";
   const DEFAULT_NEG = "worst quality, low quality, blurry, watermark, text, bad anatomy, extra fingers";
 
@@ -24,7 +27,7 @@
   ].map((x) => ({ ...x, lower: (x.tag + " " + x.label).toLowerCase() }));
 
   // Keep the socket identity of an in-flight job across a page reload.
-  const queueKey="studio3.jobs";
+  const queueKey="studio3.jobs"+profileSuffix;
   let clientId="cds-"+(crypto.randomUUID?.()||Math.random().toString(36).slice(2));
   try {
     const saved=JSON.parse(sessionStorage.getItem(queueKey)||"null");
@@ -97,6 +100,14 @@
       lorasInit: false,
       snapref: { enabled: false, mode: "Character", fidelity: 1.0, adapter: "", images: [] },
     };
+    if(mossStudio)Object.assign(base,{
+      mode:"split",unet:"moss_image_base_bf16.safetensors",
+      clip:"qwen3.5_9b_int8_convrot.safetensors",clipType:"moss_image",vae:"flux2-vae_small.safetensors",
+      width:1024,height:1024,steps:8,cfg:1,sampler:"euler",scheduler:"simple",
+      lorasInit:true,loras:[{name:mossTurbo,strength:1,enabled:true}],
+      posPrompt:"一幅手绘动画插画。傍晚的海边小镇，一位穿浅蓝色连衣裙的年轻女子推着自行车走上石板坡道。海风吹起她的短发，远处的海面闪着金色的碎光，路边白墙上落着斑驳的树影。",
+      negPrompt:""
+    });
     const merged = parsed ? { ...base, ...parsed } : base;
     if(parsed?.layoutVersion!==3)merged.leftWidth=0;
     // Switch legacy installs to a single lightweight frame, once.
@@ -2752,6 +2763,12 @@
         if (mc) state.clip = mc;
         if (bootstrap.clip_types && bootstrap.clip_types.includes("moss_image")) state.clipType = "moss_image";
         if (mv) state.vae = mv;
+        if(mossStudio && uLow==="moss_image_base_bf16.safetensors" && bootstrap.loras.includes(mossTurbo)){
+          state.loras=[{name:mossTurbo,strength:1,enabled:true},...state.loras.filter(l=>l.name!==mossTurbo && !/anima|hgk/i.test(l.name))];
+          Object.assign(state,{steps:8,cfg:1,sampler:"euler",scheduler:"simple"});
+          state.snapref.enabled=false;
+          saveState();syncUIFromState();showToast("MOSS Base · 8 步加速已开启");return;
+        }
         state.steps = 25;
         state.cfg = 2.5;
         if (bootstrap.samplers && bootstrap.samplers.includes("er_sde")) state.sampler = "er_sde";
@@ -2765,6 +2782,7 @@
         showToast("已切至 MOSS-Image：自动配对 Qwen3.5 + Flux2 VAE + 25步/CFG 2.5（支持中文自然语言）", 4200);
         return;
       } else if (bootstrap && uLow.includes("anima")) {
+        for(const l of state.loras)if(l.name===mossTurbo)l.enabled=false;
         const ac = pickMatch(bootstrap.clips, ["qwen_3_06b", "qwen_3"]);
         const av = pickMatch(bootstrap.vaes, ["qwen_image_vae"]);
         if (ac) state.clip = ac;
@@ -3486,6 +3504,18 @@
     try {
       const res = await fetch("/studio/api/bootstrap", { cache: "no-store" });
       bootstrap = await res.json();
+      if(mossStudio){
+        document.title="MOSS 8 · 画室";
+        const brand=document.querySelector(".brand small");
+        if(brand)brand.textContent="MOSS 8";
+        if(!bootstrap.unets.includes("moss_image_base_bf16.safetensors") ||
+           !bootstrap.clips.includes("qwen3.5_9b_int8_convrot.safetensors") ||
+           !bootstrap.vaes.includes("flux2-vae_small.safetensors") ||
+           !bootstrap.loras.includes(mossTurbo) || !bootstrap.clip_types.includes("moss_image")){
+          bootstrap=null;setStatus("error","MOSS 组件不全");
+          showToast("未安装完整的 MOSS 8 步模型，请使用普通画室入口",7000);return;
+        }
+      }
       initDefaultsFromBootstrap();
       syncUIFromState();
       loadAutocomplete();bindQueue();
