@@ -23,7 +23,13 @@
     { tag: "dim lighting", label: "dim lighting [暗调光影]" },
   ].map((x) => ({ ...x, lower: (x.tag + " " + x.label).toLowerCase() }));
 
-  const clientId = "cds-" + Math.random().toString(36).slice(2, 10);
+  // Keep the socket identity of an in-flight job across a page reload.
+  const queueKey="studio3.jobs";
+  let clientId="cds-"+(crypto.randomUUID?.()||Math.random().toString(36).slice(2));
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(queueKey)||"null");
+    if(saved?.current?.id && saved.current.clientId)clientId=saved.current.clientId;
+  } catch {}
   let bootstrap = null;
   let acEntries = FALLBACK_TAGS;
   let acMatches = [];
@@ -1343,24 +1349,39 @@
     return graph;
   }
 
-  function updateHud(stageLabel, step, maxSteps, percent, indeterminate = false) {
-    const elapsed = genStartTime ? ((Date.now() - genStartTime) / 1000).toFixed(1) : "0.0";
-    const pct = Math.max(0, Math.min(100, Math.round(percent || 0)));
-    const stepText = maxSteps > 1 ? ` ${step}/${maxSteps}` : "";
-    $("hudStage").textContent = `${stageLabel || "处理中"}${stepText}`;
-    $("hudMetric").textContent = `${pct}% · ${elapsed}s`;
-    const fill = $("hudFill");
-    if (indeterminate && pct === 0) {
-      fill.classList.add("indeterminate");
-      fill.style.width = "38%";
-    } else {
-      fill.classList.remove("indeterminate");
-      fill.style.width = `${pct}%`;
-    }
-    setStatus("busy",pct?pct+"%":"生成中");
+  // Percentages describe sampler steps only. Decoding and saving have no step count.
+  let hudPhase=0,hudStep=0,hudPercent=null,lastStepAt=0;
+  function updateMetric(){
+    const elapsed=(Date.now()-genStartTime)/1000;
+    const parts=[];
+    if(hudPercent!==null)parts.push(hudPercent+"%");
+    parts.push(elapsed.toFixed(1)+"s");
+    if(hudPhase===1 && hudPercent<100 && avg>elapsed)parts.push("约余 "+Math.ceil(avg-elapsed)+"s");
+    $("hudMetric").textContent=parts.join(" · ");
+  }
+  function updateHud(label,step=0,total=0,phase="loading"){
+    const rank={sampling:1,decoding:2,saving:3,done:4}[phase]||0;
+    if(rank<hudPhase)return;
+    const sampling=rank===1 && total>1;
+    const value=sampling?Math.min(total,Math.max(0,Number(step)||0)):0;
+    if(rank===1 && value<hudStep)return;
+    if(sampling && value>hudStep)lastStepAt=Date.now();
+    hudPhase=rank;
+    hudStep=value;
+    hudPercent=sampling?Math.round(100*value/total):null;
+    const pct=rank>=2?100:(hudPercent??0);
+    const waiting=rank<2 && hudPercent===null;
+    const title=sampling?"采样生成中 "+value+"/"+total:(label||"处理中");
+    $("hudStage").textContent=title;
+    updateMetric();
+    const fill=$("hudFill");
+    fill.classList.toggle("indeterminate",waiting);
+    fill.style.width=pct+"%";
     $("btnGenerate").style.setProperty("--progress",pct/100);
+    setStatus("busy",sampling?hudPercent+"%":rank>=2?title:"生成中");
   }
   function setGeneratingUI(running,keepPreview=false){
+    hudPhase=0;hudStep=0;hudPercent=null;lastStepAt=0;
     isGenerating=running;
     $("btnGenerate").classList.toggle("running",running);
     $("btnGenerate").style.setProperty("--progress",0);
@@ -1373,7 +1394,6 @@
   }
 
   // Each tab owns a serialized queue, including a snapshot of each graph.
-  const queueKey="studio3.jobs";
   let current=null,pending=[],failed=[],paused=false,count=1,avg=0,speaker;
   function ring(){
     try {
@@ -1485,9 +1505,9 @@
   }
   async function pump(){
     if(current||paused||!pending.length)return;
-    current=pending.shift();current.started=Date.now();
+    current=pending.shift();current.started=Date.now();current.clientId=clientId;
     genStartTime=current.started;setGeneratingUI(true);syncQueue();
-    updateHud("正在提交",0,0,0,true);
+    updateHud("正在提交");
     try{
       const response=await fetch("/prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:current.graph,client_id:clientId})});
       const data=await response.json();
@@ -1498,16 +1518,14 @@
   }
   function startTracking(){
     activePromptId=current.id;genStartTime=current.started;setGeneratingUI(true);
-    updateHud("等待进度",0,0,0,true);
-    elapsedTimer=setInterval(()=>{
-      const elapsed=(Date.now()-genStartTime)/1000;
-      $("hudMetric").textContent=$("hudMetric").textContent.split(" · ")[0]+" · "+elapsed.toFixed(1)+"s"+(avg>elapsed?" · 约余 "+Math.ceil(avg-elapsed)+"s":"");
-    },400);
+    updateHud("等待进度");
+    elapsedTimer=setInterval(updateMetric,400);
     schedule(200);
   }
-  let polling=false;
+  let polling=false,urgentPoll=false;
   function schedule(ms){
     clearTimeout(statusTimer);
+    if(polling){urgentPoll=true;return;}
     if(current?.id)statusTimer=setTimeout(pollStatusOnce,ms);
   }
   async function pollStatusOnce(){
@@ -1527,14 +1545,16 @@
         if((job.misses=(job.misses||0)+1)>=4)return finishGeneration([],"任务状态未知，请核对图库");
       }else{
         job.misses=0;
-        if(st.queue_pos>0)updateHud("前方 "+st.queue_pos+" 个任务",0,0,0,true);
-        else if(st.prompt_id===job.id)updateHud(st.stage_label,st.step,st.max_steps,st.percent,!st.max_steps);
+        if(st.queue_pos>0)updateHud("前方 "+st.queue_pos+" 个任务");
+        else if(st.prompt_id===job.id)updateHud(st.stage_label,st.step,st.max_steps,st.phase);
       }
     }catch{if(current===job)setStatus("error","正在重连");}
     finally{
       polling=false;
-      if(current===job)schedule(job.stopping?650:ws?.readyState===1?2400:1250);
-      else if(current?.id)schedule(200);
+      const urgent=urgentPoll;
+      urgentPoll=false;
+      const live=ws?.readyState===1 && Date.now()-lastStepAt<750;
+      if(current?.id)schedule(urgent||current!==job?120:job.stopping||hudPhase>=2?350:live?950:450);
     }
   }
   function finishGeneration(images,err){
@@ -1561,7 +1581,7 @@
 
   function connectWS() {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    ws = new WebSocket(`${proto}//${location.host}/ws?client_id=${encodeURIComponent(clientId)}`);
+    ws = new WebSocket(`${proto}//${location.host}/ws?clientId=${encodeURIComponent(clientId)}`);
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { if (!isGenerating) setStatus("online", "在线"); };
     ws.onclose = () => { setStatus("error", "重连中"); setTimeout(connectWS, 2500); };
@@ -1587,18 +1607,19 @@
       if(!activePromptId || (msg.data?.prompt_id && msg.data.prompt_id!==activePromptId))return;
       if (msg.type === "progress" && msg.data && isGenerating) {
         const { value, max } = msg.data;
-        if (max > 1) updateHud("采样生成中", value, max, Math.round((value / max) * 100), false);
+        if (max > 1) updateHud("采样生成中",value,max,"sampling");
       } else if (msg.type === "progress_state" && msg.data && msg.data.nodes && isGenerating) {
         for (const nd of Object.values(msg.data.nodes)) {
           if (nd && nd.state === "running" && nd.max > 1) {
-            updateHud("采样生成中", nd.value, nd.max, Math.round((nd.value / nd.max) * 100), false);
+            updateHud("采样生成中",nd.value,nd.max,"sampling");
             break;
           }
         }
       } else if(msg.type==="executing" && msg.data?.node!=null){
         const type=current?.graph[msg.data.node]?.class_type||"";
         const stage=/Decode/.test(type)?"解码":/Encode/.test(type)?"编码提示词":/Save/.test(type)?"保存图片":/Sampler/.test(type)?"采样":"载入模型";
-        updateHud(stage,0,0,/Decode|Save/.test(type)?100:0,true);
+        const phase=/Decode/.test(type)?"decoding":/Save/.test(type)?"saving":/Sampler/.test(type)?"sampling":"loading";
+        updateHud(stage,0,phase==="sampling"?Number(current.graph[msg.data.node].inputs.steps)||0:0,phase);
       } else if(["execution_error","execution_success","execution_interrupted","executed","executing"].includes(msg.type))schedule(100);
     };
   }

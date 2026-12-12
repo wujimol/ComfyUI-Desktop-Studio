@@ -105,7 +105,7 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 #btnGenerate:hover {transform:translateY(-2px);box-shadow:0 6px 24px #ffd78024}
 #btnGenerate:hover:after {animation:gleam .8s var(--ease)}
 #btnGenerate:active {transform:scale(.97)}
-#btnGenerate:before {background:#ebae5e66;transform-origin:left;transform:scaleX(var(--progress,0));transition:transform .28s var(--ease)}
+#btnGenerate:before {background:#ebae5e66;transform-origin:left;transform:scaleX(var(--progress,0));transition:none}
 #btnGenerate.running #genIcon {animation:twirl 2.6s ease-in-out infinite}
 #genIcon {padding:0;color:inherit}
 #stopBtn {background:#fb748820;color:#ff9eac}
@@ -128,7 +128,9 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 .empty-emoji svg {height:62px;width:62px;stroke-width:1.15;filter:drop-shadow(0 0 20px #ffda9755);animation:twirl 1.1s var(--ease)}
 .empty-title {letter-spacing:.05em}
 .progress-hud {bottom:78px;pointer-events:none;max-width:92%;padding:11px 14px}
-#hudMetric {white-space:nowrap;font-size:11px}
+#hudMetric {white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+#hudFill {transition:none}
+#hudStage {font-variant-numeric:tabular-nums}
 #studioApp.focus :is(.left-pane,.right-pane,.pane-resizer) {display:none}
 #studioApp.focus .center-pane {animation:reveal .28s var(--ease)}
 
