@@ -81,6 +81,8 @@ def _node_stage_from_queue(node_id: str) -> tuple[str, str]:
             if isinstance(prompt_dict, dict) and str(node_id) in prompt_dict:
                 ctype = str(prompt_dict[str(node_id)].get("class_type", ""))
                 low = ctype.lower()
+                if "snapref" in low:
+                    return "encoding", "编码参考图"
                 if any(k in low for k in ("loader", "unet", "clip", "vae", "checkpoint")) and "encode" not in low and "decode" not in low:
                     return "loading", "加载模型中"
                 if "cliptextencode" in low:
@@ -221,12 +223,20 @@ async def handle_studio_asset(request: web.Request) -> web.StreamResponse:
 
 
 async def handle_bootstrap(request: web.Request) -> web.Response:
+    all_loras = _merged_lists("loras")
+    snapref_adapters = sorted(
+        [x for x in all_loras if "snapref" in x.lower()],
+        key=lambda n: ("fp8" in n.lower(), n.lower()),
+    )
+    normal_loras = [x for x in all_loras if "snapref" not in x.lower()]
     data = {
         "unets": _merged_lists("diffusion_models", "unet"),
         "clips": _merged_lists("text_encoders", "clip"),
         "vaes": _merged_lists("vae"),
         "checkpoints": _merged_lists("checkpoints"),
-        "loras": _merged_lists("loras"),
+        "loras": normal_loras,
+        "snapref_adapters": snapref_adapters,
+        "has_snapref": "SnapRefSimple" in nodes.NODE_CLASS_MAPPINGS,
         "samplers": list(getattr(comfy.samplers.KSampler, "SAMPLERS", ["euler", "dpmpp_2m"])),
         "schedulers": list(getattr(comfy.samplers.KSampler, "SCHEDULERS", ["simple", "normal", "karras"])),
         "clip_types": _get_clip_types(),
