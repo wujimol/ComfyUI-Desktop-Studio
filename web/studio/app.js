@@ -1,8 +1,14 @@
 (() => {
   if (!document.getElementById("studioApp")) return;
-  const mossStudio=new URLSearchParams(location.search).get("preset")==="moss8";
+  const preset=new URLSearchParams(location.search).get("preset");
+  const moss4Sft=preset==="moss4sft";
+  const mossStudio=preset==="moss8"||moss4Sft;
   const mossTurbo="moss_image_base_8step_turbo_lora_v1a.safetensors";
-  const profileSuffix=mossStudio?".moss8":"";
+  const mossDistilled="moss_sft_4step_chk60000_rank_64_lora_comfyui.safetensors";
+  const profileSuffix=moss4Sft?".moss4sft":mossStudio?".moss8":"";
+  // Optional, installation-specific aliases and style defaults stay out of the shared bundle.
+  let localDefaults={};
+  try{localDefaults=JSON.parse(document.getElementById("studioLocalDefaults")?.textContent||"{}")||{};}catch{}
   const STORAGE_KEY = "comfy_desktop_studio_v1"+profileSuffix;
   const FAV_KEY = "comfy_desktop_studio_favs_v1";
   const DEFAULT_NEG = "worst quality, low quality, blurry, watermark, text, bad anatomy, extra fingers";
@@ -107,6 +113,12 @@
       lorasInit:true,loras:[{name:mossTurbo,strength:1,enabled:true}],
       posPrompt:"一幅手绘动画插画。傍晚的海边小镇，一位穿浅蓝色连衣裙的年轻女子推着自行车走上石板坡道。海风吹起她的短发，远处的海面闪着金色的碎光，路边白墙上落着斑驳的树影。",
       negPrompt:""
+    });
+    if(moss4Sft)Object.assign(base,{
+      unet:"moss_image_sft_int8_convrot.safetensors",width:832,height:1216,
+      steps:4,cfg:1,scheduler:"normal",
+      loras:[{name:mossDistilled,strength:1,enabled:true},...(localDefaults.sftStyles||[])],
+      posPrompt:""
     });
     const merged = parsed ? { ...base, ...parsed } : base;
     if(parsed?.layoutVersion!==3)merged.leftWidth=0;
@@ -657,15 +669,23 @@
   }
   function acceleratorKind(name){
     const file=shortLoraName(name).toLowerCase();
+    const local=file.match(/^极速(?:4|8)步(?:蒸馏)?[_ -](base|sft|heal)(?:专用|[_ -]|$)/);
+    if(local)return local[1];
+    if(/^moss_sft_4step_/.test(file))return "sft";
     if(/^hgk[-_]/.test(file))return "";
     if(/^(helives_v1[ab]|lodestones_dmd|lora_dmd2)$/.test(file) || /hades.*moss.*turbo.*faithful/.test(file))return "base";
     if(!/(?:^|[-_. ])(?:turbo|dmd2?|ladd\d*)(?:$|[-_. ])/.test(file))return "";
     if(!/moss|8[-_ ]?steps?|helives|lodestones/.test(file))return "";
     return file.match(/(?:^|[-_. ])(heal|sft|base)(?:$|[-_. ])/)?.[1] || "";
   }
+  function fourStep(name){
+    return /^(?:极速4步|moss_sft_4step_)/i.test(shortLoraName(name));
+  }
   function speedLabel(name){
     if(!name)return "原速";
     const f=shortLoraName(name);
+    if(fourStep(name))return "蒸馏";
+    if(/^极速8步_SFT/i.test(f))return "DMD";
     if(/faithful/i.test(f))return "Faithful";
     if(/dmd2/i.test(f))return "DMD2";
     if(/dmd/i.test(f))return "DMD";
@@ -698,8 +718,9 @@
   function applyMoss(unet,requested){
     const kind=mossKind(unet),options=speedOptions(kind);
     const recipe=state.mossRecipes?.[unet]||{};
-    const preferred=options.find(n=>shortLoraName(n)===shortLoraName(mossTurbo))
-      ||options.find(n=>/turbo|helives/i.test(n))||options[0];
+    const preferred=(moss4Sft && options.find(fourStep))
+      ||options.find(n=>shortLoraName(n)===shortLoraName(mossTurbo))
+      ||options.find(n=>/turbo|helives|极速8步/i.test(n))||options.find(n=>!fourStep(n))||options[0];
     const choice=requested??recipe.last??preferred;
     const name=options.includes(choice)?choice:"";
     const saved=recipe[name||"standard"];
@@ -714,9 +735,9 @@
       return false;
     }
     const sampler=saved?.sampler??(name?"euler":"er_sde");
-    const scheduler=saved?.scheduler??"simple";
+    const scheduler=saved?.scheduler??(fourStep(name)?"normal":"simple");
     Object.assign(state,{mode:"split",unet,clip,vae,clipType:"moss_image",lorasInit:true,
-      steps:saved?.steps??(name?8:25),cfg:saved?.cfg??(name?1:2.5),
+      steps:saved?.steps??(fourStep(name)?4:name?8:25),cfg:saved?.cfg??(name?1:2.5),
       sampler:bootstrap.samplers.includes(sampler)?sampler:pickMatch(bootstrap.samplers,["euler"]),
       scheduler:bootstrap.schedulers.includes(scheduler)?scheduler:pickMatch(bootstrap.schedulers,["simple"])});
     state.snapref.enabled=false;
@@ -761,7 +782,7 @@
     speed.replaceChildren();
     const options=speedOptions(kind);
     for(const name of ["",...options]){
-      const steps=name===selected?state.steps:state.mossRecipes?.[state.unet]?.[name||"standard"]?.steps??(name?8:25);
+      const steps=name===selected?state.steps:state.mossRecipes?.[state.unet]?.[name||"standard"]?.steps??(fourStep(name)?4:name?8:25);
       const option=new Option(speedLabel(name)+" · "+steps+" 步",name);
       option.title=name||"不使用加速 LoRA";
       speed.add(option);
@@ -775,6 +796,11 @@
 
   function initDefaultsFromBootstrap() {
     if (!bootstrap) return;
+    const aliases=localDefaults.loraAliases||{};
+    for(const item of state.loras){
+      const alias=aliases[item.name];
+      if(alias && !bootstrap.loras.includes(item.name) && bootstrap.loras.includes(alias))item.name=alias;
+    }
     const previous=state.unet;
     if (state.mode === "auto") {
       if (bootstrap.unets.length && (!bootstrap.checkpoints.length || bootstrap.unets.some((u) => u.toLowerCase().includes("anima")))) {
@@ -3671,9 +3697,10 @@
       const res = await fetch("/studio/api/bootstrap", { cache: "no-store" });
       bootstrap = await res.json();
       if(mossStudio){
-        document.title="MOSS · 画室";
+        const title=moss4Sft?"MOSS 4 SFT":"MOSS";
+        document.title=title+" · 画室";
         const brand=document.querySelector(".brand small");
-        if(brand)brand.textContent="MOSS";
+        if(brand)brand.textContent=title;
         if(!bootstrap.unets.some(mossKind) || !bootstrap.clips.some(n=>/qwen3[._]5/i.test(n)) ||
            !bootstrap.vaes.some(n=>/flux2[-_]vae/i.test(n)) || !bootstrap.clip_types.includes("moss_image")){
           bootstrap=null;setStatus("error","MOSS 组件不全");
