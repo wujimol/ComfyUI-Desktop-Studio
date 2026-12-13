@@ -1338,26 +1338,30 @@
     $("dockVal-model").textContent = dockModel;
   }
 
-  function fitPrefix(){
+  // Both editors grow to their content. Only the enclosing surface scrolls.
+  function fitPromptFields(){
     const area=$("prefixArea"),input=$("prefixEditor");
     area.hidden=activeTab!=="pos";
-    if(area.hidden)return;
-    if(input.value!==state.prefix)input.value=state.prefix;
-    if(!CSS.supports("field-sizing","content")){
-      const scroll=input.scrollTop;
-      input.style.height="0px";
-      input.style.height=Math.min(input.scrollHeight,Math.max(24,input.closest(".prompt-surface").clientHeight*.55-8))+"px";
-      input.scrollTop=scroll;
+    if(!area.hidden&&input.value!==state.prefix)input.value=state.prefix;
+    if(CSS.supports("field-sizing","content"))return;
+    const surface=$("promptScroll"),top=surface.scrollTop;
+    if(!surface.clientWidth)return;
+    for(const field of area.hidden?[$("promptEditor")]:[input,$("promptEditor")]){
+      field.style.height="0px";
+      field.style.height=field.scrollHeight+"px";
     }
+    surface.scrollTop=top;
   }
   function bindPrefix(){
     const input=$("prefixEditor");
+    input.addEventListener("compositionstart",()=>input.classList.add("composing"));
     input.addEventListener("input",e=>{
       state.prefix=input.value;
-      fitPrefix();
-      if(!e.isComposing){saveState();updateTokenCounter();}
+      if(e.isComposing)fitPromptFields();
+      else {saveState();updateTokenCounter();}
     });
     input.addEventListener("compositionend",()=>{
+      input.classList.remove("composing");
       state.prefix=input.value;saveState();updateTokenCounter();
     });
     input.addEventListener("blur",commitPrefix);
@@ -1373,11 +1377,11 @@
       if(!e.ctrlKey||!e.deltaY)return;
       e.preventDefault();adjustWeightInEditor(e.deltaY<0 ? .1 : -.1,false,input);
     },{passive:false});
-    if(!CSS.supports("field-sizing","content"))new ResizeObserver(fitPrefix).observe(input.closest(".prompt-surface"));
+    if(!CSS.supports("field-sizing","content"))new ResizeObserver(fitPromptFields).observe($("promptScroll"));
   }
 
   function updateTokenCounter() {
-    fitPrefix();
+    fitPromptFields();
     paint();updateParamsSummary();updateLoraPromptHint();
     const text=activeTab==="pos"?fullPrompt():cleanTags(state.negPrompt);
     const words = text.trim() ? text.trim().split(/[\s,]+/).length : 0;
@@ -1554,14 +1558,12 @@
   function redrawTags(){
     const editor=$("promptEditor");
     if(activeTab==="pos"&&editor.value!==state.posPrompt){
-      const scroll=editor.scrollTop;
       const tail=editor.value.length-editor.selectionEnd;
       editor.value=state.posPrompt;
       if(document.activeElement===editor){
         const cursor=Math.max(0,editor.value.length-tail);
         editor.setSelectionRange(cursor,cursor);
       }
-      editor.scrollTop=scroll;
     }
     updateTokenCounter();
   }
@@ -2233,35 +2235,49 @@
   function tagKey(t){
     return t.trim().toLowerCase().replace(/^⦸\s*/,"").replace(/^\((.+):[-+.\d]+\)$/,"$1").replaceAll("_"," ").replace(/\\([()])/g,"$1");
   }
+  function colorLora(span,token){
+    const match=token.match(/^(\s*<lora:)([^:<>]+)((?::[+-]?\d*\.?\d+){0,2})(>\s*)$/i);
+    if(!match)return;
+    span.replaceChildren(el("span",match[1],"lora-syntax"),document.createTextNode(match[2]));
+    for(const value of match[3].split(":").slice(1)){
+      span.append(el("span",":","lora-syntax"),el("span",value,"weight"));
+    }
+    span.append(el("span",match[4],"lora-syntax"));
+  }
   function paint(){
     cancelAnimationFrame(paintFrame);
     paintFrame=requestAnimationFrame(()=>{
-      const ed=$("promptEditor"), layer=$("pigment");
-      const frag=document.createDocumentFragment(), seen=new Set(), unknown=[];
+      const seen=new Set(),unknown=[];
       let dup=0,bad=0;
       const q=$("searchBox").classList.contains("hidden")?"":$("findText").value.toLowerCase();
-      for(const token of ed.value.split(/([,\n])/)){
-        const raw=token.trim(), key=tagKey(token);
-        if(!raw||raw===","){frag.append(token);continue;}
-        const info=dict.get(key);
-        const cls=raw.startsWith("⦸")?"off":/^<lora:/i.test(raw)?"lora":/:\s*[-+.\d]+\)$/.test(raw)?"weight":
-          raw.startsWith("@")||info?.cat==="1"?"artist":info?.cat==="4"?"person":key.split(/\s+/).length>6?"prose":"";
-        const n=el("span",token,cls);
-        n.dataset.tag=key;
-        if(cls!=="off"){
-          if(seen.has(key)){dup++;n.classList.add("dup");}seen.add(key);
-          if(ready && key.length<90 && !asked.has(key)){asked.add(key);unknown.push(key);}
-          let depth=0;
-          for(const c of raw.replace(/\\./g,"")){if(c==="(")depth++;if(c===")"&&--depth<0)break;}
-          if(depth){bad++;n.classList.add("bad");}
+      function paintField(ed,layer){
+        const frag=document.createDocumentFragment();
+        for(const token of ed.value.split(/([,，\n])/)){
+          const raw=token.trim(),key=tagKey(token);
+          if(!raw||raw===","||raw==="，"){frag.append(token);continue;}
+          const info=dict.get(key);
+          const cls=raw.startsWith("⦸")?"off":/^<lora:/i.test(raw)?"lora":/:\s*[-+.\d]+\)$/.test(raw)?"weight":
+            raw.startsWith("@")||info?.cat==="1"?"artist":info?.cat==="4"?"person":key.split(/\s+/).length>6?"prose":"";
+          const n=el("span",token,cls);
+          n.dataset.tag=key;
+          if(cls==="lora")colorLora(n,token);
+          if(cls!=="off"){
+            if(seen.has(key)){dup++;n.classList.add("dup");}seen.add(key);
+            if(cls!=="lora"&&ready&&key.length<90&&!asked.has(key)){asked.add(key);unknown.push(key);}
+            let depth=0;
+            for(const c of raw.replace(/\\./g,"")){if(c==="(")depth++;if(c===")"&&--depth<0)break;}
+            if(depth){bad++;n.classList.add("bad");}
+          }
+          if(q&&token.toLowerCase().includes(q))n.classList.add("match");
+          frag.append(n);
         }
-        if(q&&token.toLowerCase().includes(q))n.classList.add("match");
-        frag.append(n);
+        layer.replaceChildren(frag,document.createTextNode("\u200b"));
+        layer.hidden=!state.color;
+        ed.classList.toggle("ink",state.color);
       }
+      if(activeTab==="pos")paintField($("prefixEditor"),$("prefixPigment"));
+      paintField($("promptEditor"),$("pigment"));
       if(unknown.length)worker.postMessage({tags:unknown});
-      layer.replaceChildren(frag,document.createTextNode("\u200b"));
-      layer.hidden=!state.color;ed.classList.toggle("ink",state.color);
-      layer.scrollTop=ed.scrollTop;
       $("editorStatus").textContent=[dup?"重复 "+dup:"",bad?"括号 "+bad:""].filter(Boolean).join(" · ");
       $("pin").classList.toggle("active",!!(state.prefix||state.suffix));
     });
@@ -2270,7 +2286,7 @@
     const ed=$("promptEditor"), layer=$("pigment"), tip=$("tagTip");
     ed.addEventListener("compositionstart",()=>{ed.classList.add("composing");hideAutocomplete();});
     ed.addEventListener("compositionend",()=>{ed.classList.remove("composing");tagSnapshot=null;saveState();updateTokenCounter();});
-    ed.addEventListener("scroll",()=>{layer.scrollTop=ed.scrollTop;tip.classList.add("hidden");});
+    $("promptScroll").addEventListener("scroll",()=>tip.classList.add("hidden"),{passive:true});
     ed.addEventListener("mousemove",e=>{
       if(!state.color||!ready||e.buttons)return;
       layer.style.pointerEvents="auto";layer.style.zIndex=2;
@@ -2311,14 +2327,24 @@
     const q=$("findText");
     $("findOpen").onclick=()=>{$("searchBox").classList.remove("hidden");q.focus();q.select();paint();};
     $("findClose").onclick=()=>{$("searchBox").classList.add("hidden");paint();ed.focus();};
+    let lastMatch=null;
     $("findNext").onclick=()=>{
-      const s=ed.value.toLowerCase(),t=q.value.toLowerCase();if(!t)return;
-      let i=s.indexOf(t,ed.selectionEnd);
-      if(i<0)i=s.indexOf(t);
-      if(i<0)return showToast("未找到");
-      ed.focus();ed.setSelectionRange(i,i+t.length);
-      const caret=getCaretViewportCoords(ed,i);
-      ed.scrollTop+=caret.contentY-ed.getBoundingClientRect().top-ed.clientHeight*.45;
+      const fields=activeTab==="pos"?[$("prefixEditor"),ed]:[ed];
+      const t=q.value.toLowerCase();if(!t)return;
+      const start=lastMatch?.query===t&&fields.includes(lastMatch.field)?fields.indexOf(lastMatch.field):0;
+      for(let step=0;step<=fields.length;step++){
+        const field=fields[(start+step)%fields.length];
+        const from=step===0&&lastMatch?.query===t&&lastMatch.field===field?field.selectionEnd:0;
+        const i=field.value.toLowerCase().indexOf(t,from);
+        if(i<0)continue;
+        lastMatch={query:t,field};
+        field.focus({preventScroll:true});
+        field.setSelectionRange(i,i+t.length);
+        const surface=$("promptScroll"),caret=getCaretViewportCoords(field,i);
+        surface.scrollTop+=caret.contentY-surface.getBoundingClientRect().top-surface.clientHeight*.45;
+        return;
+      }
+      showToast("未找到");
     };
     q.oninput=paint;
     q.onkeydown=e=>{if(e.key==="Enter")$("findNext").click();if(e.key==="Escape")$("findClose").click();};
@@ -2327,7 +2353,6 @@
         e.preventDefault();$("findOpen").click();
       }
     });
-    new ResizeObserver(()=>{layer.scrollTop=ed.scrollTop;}).observe(ed);
   }
 
   function getCaretViewportCoords(textarea, pos) {
@@ -2385,6 +2410,8 @@
     const before=ed.value.slice(0,pos);
     const start=Math.max(before.lastIndexOf(","),before.lastIndexOf("\n"))+1;
     const { x, y, lineHeight, rect } = getCaretViewportCoords(ed,pos);
+    const bounds=$("promptScroll").getBoundingClientRect();
+    if(y+lineHeight<bounds.top||y>bounds.bottom)return hideAutocomplete();
     const origin=start===pos?{x,y}:getCaretViewportCoords(ed,start);
     const popW = Math.max(340, Math.min(520, Math.round(rect.width)));
     pop.style.width = popW + "px";
@@ -2719,8 +2746,16 @@
     $("pillSplit").onclick = () => { state.mode = "split"; saveState(); syncUIFromState(); };
     $("pillCkpt").onclick = () => { state.mode = "ckpt"; saveState(); syncUIFromState(); };
 
-    $("tabPos").onclick = () => { activeTab = "pos"; syncPromptTabUI(); };
-    $("tabNeg").onclick = () => { activeTab = "neg"; syncPromptTabUI(); };
+    const offsets={pos:0,neg:0};
+    function switchTab(tab){
+      const scroll=$("promptScroll");
+      offsets[activeTab]=scroll.scrollTop;
+      activeTab=tab;
+      syncPromptTabUI();
+      scroll.scrollTop=offsets[tab];
+    }
+    $("tabPos").onclick=()=>switchTab("pos");
+    $("tabNeg").onclick=()=>switchTab("neg");
 
     const ed = $("promptEditor");
     ed.addEventListener("paste", () => hideAutocomplete());
@@ -2741,7 +2776,7 @@
     };
     ed.onblur = () => {blurTimer=setTimeout(hideAutocomplete,120);};
     ed.addEventListener("focus",()=>{clearTimeout(blurTimer);if(acPending)updateAutocomplete();});
-    ed.addEventListener("scroll", () => {
+    $("promptScroll").addEventListener("scroll", () => {
       if (!$("acPopup").classList.contains("hidden")) positionAutocomplete();
     });
     window.addEventListener("resize", () => {

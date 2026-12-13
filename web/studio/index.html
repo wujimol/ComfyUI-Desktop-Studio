@@ -6,7 +6,7 @@
   <title>画室 3.0 · Desktop Studio · ComfyUI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2313152C'/%3E%3Crect x='2' y='2' width='60' height='60' rx='13' fill='none' stroke='%23F5F3C2' stroke-opacity='0.55' stroke-width='2.5'/%3E%3Cpath d='M32 12 C34.5 24 40 29.5 52 32 C40 34.5 34.5 40 32 52 C29.5 40 24 34.5 12 32 C24 29.5 29.5 24 32 12 Z' fill='%23F5F3C2'/%3E%3Ccircle cx='47' cy='17' r='3.2' fill='%23F5F3C2' fill-opacity='0.8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
-  <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.0" />
+  <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.1" />
 </head>
 <body>
   <div id="studioApp">
@@ -55,16 +55,16 @@
             <button class="ghost-btn" id="btnClearPrompt" type="button" title="清空当前框">清空</button>
           </div>
         </div>
-        <div class="prompt-surface">
+        <div id="promptScroll" class="prompt-surface">
           <div id="prefixArea">
+            <div id="prefixPigment" aria-hidden="true"></div>
             <textarea rows="1" id="prefixEditor" aria-label="固定前缀与 LoRA" placeholder="固定前缀与 LoRA" spellcheck="false"></textarea>
           </div>
           <div class="textarea-wrap">
             <div id="pigment" aria-hidden="true"></div><textarea aria-label="提示词" id="promptEditor" rows="9" spellcheck="false" placeholder="输入或粘贴提示词，例如 @hgkstyle, 1girl, solo..."></textarea>
-            <!-- Autocomplete Popup -->
-            <div class="ac-popup hidden" id="acPopup"></div>
           </div>
         </div>
+        <div class="ac-popup hidden" id="acPopup"></div>
         <div class="prompt-footer">
           <div class="tok-track"><div class="tok-fill" id="tokFill"></div></div>
           <span class="tok-count" id="tokCount">~0 / 512 tok</span>
@@ -443,6 +443,6 @@
     <div role="status" class="toast hidden" id="toast"></div>
   </div>
 
-  <script src="/studio/assets/app.js?v=3.3.0"></script>
+  <script src="/studio/assets/app.js?v=3.3.1"></script>
 </body>
 </html>
