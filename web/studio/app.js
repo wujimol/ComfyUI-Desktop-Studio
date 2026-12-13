@@ -329,20 +329,30 @@
     const params=new URLSearchParams({filename:im.filename,subfolder:im.subfolder||"",size,t:im.mtime||0});
     return "/studio/api/preview?"+params;
   }
-  function following(){return !currentIndex&&!styleFilter&&!hours&&!favOnly&&!unseen&&$("lightbox").classList.contains("hidden")&&!$("studioApp").classList.contains("focus");}
+  function atLatest(){return currentIndex===0&&!styleFilter&&!hours&&!favOnly;}
+  function following(){return atLatest()&&$("lightbox").classList.contains("hidden")&&!$("studioApp").classList.contains("focus");}
+  function setUnseen(count){
+    unseen=count;
+    $("fresh").classList.toggle("hidden",!count);
+    if(count)$("fresh").textContent="↑ "+count+" 张新图";
+  }
+  function updateRecent(images,follow,added){
+    const old=currentItem();
+    recentImages=images;
+    currentIndex=follow||!old?0:Math.max(0,visibleImages().findIndex(i=>imgKey(i)===imgKey(old)));
+    if(!follow&&added)setUnseen(unseen+added);
+    renderViewerAndHistory();
+    if(follow)$("historyList").scrollTop=0;
+  }
   function receive(items){
-    const follow=following(),old=currentItem(),keys=new Set(items.map(imgKey));
+    const follow=following(),keys=new Set(items.map(imgKey));
     // Start the selected frame before the thumbnail grid requests any images.
     if(follow && items.length){
       const url=frameUrl(items[0],state.original);
       warmFrames.set(url,loadFrame(url));
     }
     recentRequest++;
-    recentImages=[...items,...recentImages.filter(im=>!keys.has(imgKey(im)))];
-    currentIndex=follow||!old?0:Math.max(0,visibleImages().findIndex(i=>imgKey(i)===imgKey(old)));
-    if(!follow){unseen+=items.length;$("fresh").textContent="↑ "+unseen+" 张新图";$("fresh").classList.remove("hidden");}
-    renderViewerAndHistory();
-    if(follow)$("historyList").scrollTop=0;
+    updateRecent([...items,...recentImages.filter(im=>!keys.has(imgKey(im)))],follow,items.length);
   }
   async function refreshRecent(first=false){
     const id=++recentRequest;
@@ -351,10 +361,11 @@
       if(!r.ok)throw Error();
       const data=await r.json();
       if(id!==recentRequest)return;
-      const old=currentItem();
-      recentImages=data.images||[];
-      currentIndex=first||!old?0:Math.max(0,visibleImages().findIndex(i=>imgKey(i)===imgKey(old)));
-      renderViewerAndHistory();
+      const images=data.images||[],follow=first||following();
+      const known=new Set(recentImages.map(imgKey));
+      let added=0;
+      while(added<images.length&&!known.has(imgKey(images[added])))added++;
+      updateRecent(images,follow,added);
     }catch{showToast("刷新历史记录失败");}
   }
   function pulse(node,cls){
@@ -481,6 +492,7 @@
     if(list.length&&(idx<0||idx>=list.length))return;
     currentIndex=idx;
     const item=list[idx],main=$("mainImage");
+    if(item&&atLatest()&&unseen)setUnseen(0);
     cards.get(selectedKey)?.classList.remove("active");
     selectedKey=item?imgKey(item):"";
     const card=cards.get(selectedKey);
@@ -594,8 +606,8 @@
       }catch{showToast("复制失败，请下载原图");}
     };
     $("fresh").onclick=()=>{
-      unseen=0;styleFilter="";hours=0;favOnly=false;currentIndex=0;
-      $("fresh").classList.add("hidden");markStar($("btnFilterFav"),false);$("btnFilterFav").classList.remove("active");
+      setUnseen(0);styleFilter="";hours=0;favOnly=false;currentIndex=0;
+      markStar($("btnFilterFav"),false);$("btnFilterFav").classList.remove("active");
       selectionUI();renderViewerAndHistory();$("historyList").scrollTop=0;
     };
     $("layout").onclick=()=>{
