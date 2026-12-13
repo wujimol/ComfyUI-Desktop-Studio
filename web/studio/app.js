@@ -132,6 +132,7 @@
   }
 
   function saveState() {
+    syncPromptRows();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {}
@@ -763,7 +764,8 @@
   function selectMoss(unet,speed,disabledItem){
     rememberMoss();
     if(!applyMoss(unet,speed))return;
-    if(disabledItem)state.loras.unshift({...disabledItem,enabled:false});
+    if(disabledItem)state.loras.unshift({...disabledItem,enabled:false,tagLinked:false});
+    syncSpeedText(!!speed);
     saveState();syncUIFromState();
     showToast(mossLabels[mossKind(unet)]+" · "+speedLabel(activeSpeed()?.name)+" · "+state.steps+" 步 · CFG "+state.cfg,1500);
   }
@@ -913,8 +915,9 @@
       }
       if (onChange) onChange(v);
     };
-    if (minusBtn) minusBtn.onclick = () => apply((parseFloat(numInput.value) || min) - step);
-    if (plusBtn) plusBtn.onclick = () => apply((parseFloat(numInput.value) || min) + step);
+    const currentValue=()=>Number.isFinite(numInput.valueAsNumber)?numInput.valueAsNumber:min;
+    if (minusBtn) minusBtn.onclick = () => apply(currentValue() - step);
+    if (plusBtn) plusBtn.onclick = () => apply(currentValue() + step);
     if (numInput) {
       numInput.onchange = () => apply(numInput.value);
       numInput.addEventListener("keydown", (e) => {
@@ -1102,6 +1105,8 @@
       chk.onchange = () => {
         if(handleAccelerator(item.name,chk.checked,chk.checked?null:item))return;
         item.enabled = chk.checked;
+        if(item.enabled&&item.strength===0)item.strength=1;
+        writeTag(item);
         saveState();
         renderLoras();
       };
@@ -1117,9 +1122,9 @@
       const rng = document.createElement("input");
       rng.type = "range";
       rng.className = "inline-range";
-      rng.min = "0.05";
-      rng.max = "2.0";
-      rng.step = "0.05";
+      rng.min = String(Math.min(0,item.strength??1));
+      rng.max = String(Math.max(2,item.strength??1));
+      rng.step = "0.01";
       rng.value = Number(item.strength ?? 1.0);
       syncRangeFill(rng);
 
@@ -1131,9 +1136,9 @@
       mBtn.textContent = "−";
       const nInp = document.createElement("input");
       nInp.type = "number";
-      nInp.min = "0.05";
-      nInp.max = "2.0";
-      nInp.step = "0.05";
+      nInp.min = "-10";
+      nInp.max = "10";
+      nInp.step = "0.01";
       nInp.value = Number(item.strength ?? 1.0).toFixed(2);
       const pBtn = document.createElement("button");
       pBtn.type = "button";
@@ -1146,12 +1151,15 @@
         plusBtn: pBtn,
         numInput: nInp,
         rangeInput: rng,
-        min: 0.05,
-        max: 2.0,
+        min: -10,
+        max: 10,
         step: 0.05,
         decimals: 2,
         onChange: (v) => {
+          rng.min=String(Math.min(0,v));rng.max=String(Math.max(2,v));
+          rng.value=v;syncRangeFill(rng);
           item.strength = v;
+          writeTag(item);
           saveState();
           updateParamsSummary();
         },
@@ -1164,6 +1172,7 @@
       delBtn.title = "移除此 LoRA";
       delBtn.onclick = () => {
         if(item.enabled!==false && handleAccelerator(item.name,false))return;
+        writeTag(item,true);
         state.loras.splice(idx, 1);
         saveState();
         renderLoras();
@@ -1186,7 +1195,7 @@
       return;
     }
     const parts = [];
-    if (found.length) parts.push("提示词内已含: " + found.map((x) => `${shortLoraName(x.name)}(${x.strength})`).join(", "));
+    if(found.length)parts.push("已同步 "+new Set(found.map(x=>x.name)).size+" 个标签");
     if (ignored.length) parts.push("加速以顶部选择为准，已忽略：" + ignored.join(", "));
     if (missing.length) parts.push("未找到: " + missing.join(", "));
     hint.textContent = parts.join(" · ");
@@ -1267,10 +1276,8 @@
 
   function updateParamsSummary() {
     const enabledLoras = (state.loras || []).filter((x) => x.enabled !== false);
-    const { found: promptLoras } = extractPromptLoras(fullPrompt());
     const loraMap = new Map();
     enabledLoras.forEach((x) => loraMap.set(x.name, x));
-    promptLoras.forEach((x) => loraMap.set(x.name, x));
     const activeLoraCount = loraMap.size;
 
     const sr = state.snapref || { enabled: false, images: [], mode: "Character" };
@@ -1355,6 +1362,7 @@
   }
 
   function syncUIFromState() {
+    syncPromptRows();
     setWidth();
     icon($("btnLockSeed"),lockSeed?"lock":"dice");
     $("chkEnterGen").checked = state.enterToGen !== false;
@@ -1402,6 +1410,133 @@
     renderMossBar();
   }
 
+  // The panel is the only source of weights for inference. A completed tag
+  // links one row to its text, without making unrelated panel rows transient.
+  const tagPattern=()=>/<lora:([^:<>\r\n]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>/gi;
+  function tagSources(){
+    return ["prefix","posPrompt","suffix"];
+  }
+  function tagSpeed(name){return acceleratorKind(name);}
+  function modelFamily(){return state.mode==="ckpt"?"":mossKind(state.unet);}
+  function scanTags(){
+    const tags=[];
+    for(const field of tagSources()){
+      const text=state[field]||"";
+      for(const match of text.matchAll(tagPattern())){
+        const start=match.index, end=start+match[0].length;
+        if(/(?:^|[,，\n])[ \t]*⦸[^,，\n]*$/.test(text.slice(0,start)))continue;
+        const name=resolveLoraName(match[1]);
+        const strength=Number(match[2]??1),clip=match[3]===undefined?undefined:Number(match[3]);
+        if(!name||!Number.isFinite(strength)||(clip!==undefined&&!Number.isFinite(clip)))continue;
+        tags.push({field,start,end,name,raw:match[1],strength,clip});
+      }
+    }
+    return tags;
+  }
+  function tagText(item,raw){
+    const stem=shortLoraName(item.name);
+    const label=raw||(resolveLoraName(stem)===item.name?stem:item.name);
+    return "<lora:"+label+":"+item.strength+(item.clipStrength==null?"":":"+item.clipStrength)+">";
+  }
+  function replaceTagText(tag,next){
+    const text=state[tag.field];
+    let {start,end}=tag;
+    if(!next){
+      const after=text.slice(end).match(/^[ \t]*[,，][ \t]*/);
+      const before=text.slice(0,start).match(/[,，][ \t]*$/);
+      if(after)end+=after[0].length;
+      else if(before)start-=before[0].length;
+      else if((start===0||text[start-1]==="\n")&&text[end]==="\n")end++;
+      else if(end===text.length&&text[start-1]==="\n")start--;
+    }
+    state[tag.field]=text.slice(0,start)+next+text.slice(end);
+  }
+  function redrawTags(){
+    const editor=$("promptEditor");
+    if(activeTab==="pos"&&editor.value!==state.posPrompt){
+      const scroll=editor.scrollTop;
+      editor.value=state.posPrompt;
+      editor.scrollTop=scroll;
+    }
+    updateTokenCounter();
+  }
+  // Only write into the editor for an explicit panel action. Never replace
+  // textarea contents while the user is composing a prompt.
+  function writeTag(item,remove=false){
+    const tags=scanTags().filter(t=>t.name===item.name);
+    const enabled=!remove&&item.enabled!==false;
+    if(tags.length)item.tagField=tags[tags.length-1].field;
+    for(const tag of tags.reverse())replaceTagText(tag,enabled?tagText(item,tag.raw):"");
+    if(enabled&&!tags.length){
+      const field=tagSources().includes(item.tagField)?item.tagField:"posPrompt";
+      const text=state[field]||"";
+      state[field]=text+(text&&!/[,，\n]\s*$/.test(text)?", ":"")+tagText(item);
+      item.tagField=field;
+    }
+    item.tagLinked=enabled;
+    if(tags.length||enabled)redrawTags();
+  }
+  function syncSpeedText(add=false){
+    const tags=scanTags().filter(t=>tagSpeed(t.name));
+    const current=state.loras.find(l=>l.enabled!==false&&tagSpeed(l.name)===modelFamily()&&tagSpeed(l.name));
+    if(!tags.length&&!add)return;
+    for(const tag of tags.reverse())replaceTagText(tag,current?tagText(current):"");
+    if(current){
+      if(!tags.length)return writeTag(current);
+      current.tagLinked=true;
+      current.tagField=tags[0].field;
+    }
+    if(tags.length)redrawTags();
+  }
+  function setTagSpeed(name){
+    rememberMoss();
+    if(!applyMoss(state.unet,name))return false;
+    $("stepsRange").value=$("stepsInput").value=state.steps;
+    $("cfgRange").value=$("cfgInput").value=state.cfg;
+    syncRangeFill($("stepsRange"));syncRangeFill($("cfgRange"));
+    $("samplerSelect").value=state.sampler;
+    $("schedulerSelect").value=state.scheduler;
+    renderMossBar();
+    return true;
+  }
+  let tagSnapshot,tagOwner,tagRows;
+  function syncPromptRows(){
+    if(!bootstrap)return;
+    const key=JSON.stringify([state.mode,state.unet,...tagSources().map(k=>state[k])]);
+    if(tagOwner===state&&tagSnapshot===key&&tagRows===state.loras)return;
+    const linked=new Map();
+    let fast=null,changed=false;
+    for(const t of scanTags()){
+      const family=tagSpeed(t.name);
+      if(family){
+        if(family===modelFamily())fast=t;
+      }else linked.set(t.name,t);
+    }
+    const running=state.loras.find(l=>l.enabled!==false&&tagSpeed(l.name));
+    const desired=fast&&fast.strength!==0?fast.name:"";
+    if((fast||running?.tagLinked)&&(running?.name||"")!==desired){
+      if(setTagSpeed(desired))changed=true;
+    }
+    if(fast&&desired&&state.loras.some(l=>l.name===desired&&l.enabled!==false))linked.set(desired,fast);
+    const rows=new Map();
+    for(const item of state.loras){
+      if((item.tagLinked&&!linked.has(item.name))||rows.has(item.name)){changed=true;continue;}
+      rows.set(item.name,item);
+    }
+    for(const [name,t] of linked){
+      let item=rows.get(name);
+      if(!item){item={name};rows.set(name,item);changed=true;}
+      const enabled=t.strength!==0;
+      if(item.enabled!==enabled||item.strength!==t.strength||item.clipStrength!==t.clip)changed=true;
+      Object.assign(item,{enabled,strength:t.strength,tagLinked:true,tagField:t.field});
+      if(t.clip===undefined)delete item.clipStrength;
+      else item.clipStrength=t.clip;
+    }
+    if(changed)state.loras=[...rows.values()];
+    tagOwner=state;tagSnapshot=key;tagRows=state.loras;
+    if(changed)renderLoras();
+  }
+
   function resolveLoraName(rawName) {
     const all = (bootstrap && bootstrap.loras) || [];
     const q = (rawName || "").trim();
@@ -1414,10 +1549,13 @@
     const stripExt = (s) => s.replace(/\.(safetensors|ckpt|pt)$/i, "").toLowerCase();
     const baseOf = (s) => stripExt(s.split(/[\\/]/).pop());
     const qStem = baseOf(q);
-    hit = all.find((x) => stripExt(x) === stripExt(q) || baseOf(x) === qStem);
-    if (hit) return hit;
-    // 3. Substring match
-    return all.find((x) => x.toLowerCase().includes(ql)) || null;
+    const alias=Object.entries(localDefaults.loraAliases||{}).find(([key])=>baseOf(key)===qStem)?.[1];
+    if(alias&&all.includes(alias)&&!all.some(n=>baseOf(n)===qStem))return alias;
+    hit = all.find(x=>stripExt(x)===stripExt(q));
+    if(hit)return hit;
+    const candidates=all.filter(x=>baseOf(x)===qStem);
+    if(candidates.length)return candidates.length===1?candidates[0]:null;
+    return null;
   }
 
   function extractPromptLoras(text) {
@@ -1425,7 +1563,7 @@
     const missing = [];
     const ignored = [];
     const managed=state.mode!=="ckpt" && mossKind(state.unet);
-    const re = /<lora:([^:>]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>/gi;
+    const re = tagPattern();
     const cleanedRaw = (text || "").replace(re, (_, rawName, w1, w2) => {
       const matched = resolveLoraName(rawName);
       const strength = w1 !== undefined ? parseFloat(w1) : 1.0;
@@ -1462,7 +1600,7 @@
       saveState();
     }
 
-    const { cleaned: posClean, found: promptLoras, missing: missingLoras, ignored } = extractPromptLoras(fullPrompt());
+    const { cleaned: posClean, missing: missingLoras, ignored } = extractPromptLoras(fullPrompt());
     if(ignored.length)showToast("加速以顶部选择为准，已跳过提示词里的其他加速 LoRA");
     if (missingLoras.length) {
       showToast("未找到 LoRA: " + missingLoras.join(", "), 3500);
@@ -1486,7 +1624,7 @@
       loraMap.set(l.name, {
         name: l.name,
         strength: Number(l.strength ?? 1.0),
-        clipStrength: Number(l.strength ?? 1.0),
+        clipStrength: Number(l.clipStrength ?? l.strength ?? 1.0),
       });
     });
     if (missingPanel.length) {
@@ -1494,7 +1632,6 @@
     } else if (skippedIncompat.length) {
       showToast("当前为 MOSS 模型，已自动跳过不兼容的 Anima LoRA: " + skippedIncompat.join(", "), 3200);
     }
-    promptLoras.forEach((l) => loraMap.set(l.name, l));
     const activeLoras = Array.from(loraMap.values());
     const graph = {};
     let nextId = 1;
@@ -1524,7 +1661,7 @@
             clip: clipRef,
             lora_name: lora.name,
             strength_model: Number(lora.strength),
-            strength_clip: Number(lora.strength),
+            strength_clip: Number(lora.clipStrength ?? lora.strength),
           },
         };
         modelRef = [lid, 0];
@@ -2378,7 +2515,7 @@
       let nextW = reset ? 1.0 : Math.round((oldW + delta) * 100) / 100;
       nextW = Math.max(0.1, Math.min(2.0, nextW));
       const wStr = Number.isInteger(nextW * 10) ? nextW.toFixed(1) : String(nextW);
-      updated = `<lora:${lm[1]}:${wStr}>`;
+      updated = "<lora:"+lm[1]+":"+wStr+(lm[3]===undefined?"":":"+lm[3])+">";
     } else {
       // Case 2: unescaped (inner:weight)
       const wm = raw.match(/^\((.+):([+-]?\d+(?:\.\d+)?)\)$/);
@@ -2453,10 +2590,7 @@
     for(const l of state.loras){
       if(!l.name)continue;
       const enabled=l.enabled!==false && !(isMoss && /anima|hgk/i.test(l.name) && !/moss/i.test(l.name));
-      layers.set(l.name,{name:l.name,strength:Number(l.strength??1),enabled});
-    }
-    for(const l of extractPromptLoras(fullPrompt()).found){
-      layers.set(l.name,{name:l.name,strength:l.strength,clipStrength:l.clipStrength,enabled:true});
+      layers.set(l.name,{name:l.name,strength:Number(l.strength??1),clipStrength:l.clipStrength,enabled});
     }
     const config={mode,unet,clip,clipType,vae,ckpt,width,height,steps,cfg,sampler,scheduler,batch,loras:[...layers.values()]};
     const label=isMoss?mossLabels[mossKind(unet)]:shortLoraName(mode==="ckpt"?ckpt:unet);
@@ -2754,11 +2888,15 @@
       const existing = state.loras.find((x) => x.name === name);
       if (existing) {
         existing.enabled = true;
+        if(existing.strength===0)existing.strength=1;
+        writeTag(existing);
         saveState();
         renderLoras();
         return showToast("该 LoRA 已在列表中，已为你启用");
       }
-      state.loras.push({ name, strength: 1.0, enabled: true });
+      const added={name,strength:1,enabled:true};
+      state.loras.push(added);
+      writeTag(added);
       state.activePanel = "lora";
       saveState();
       renderLoras();
@@ -2978,7 +3116,10 @@
     $("unetSelect").onchange = (e) => {
       if(bootstrap && mossKind(e.target.value))return selectMoss(e.target.value);
       rememberMoss();
-      if(mossKind(state.unet))state.loras=state.loras.filter(l=>!acceleratorKind(l.name));
+      if(mossKind(state.unet)){
+        state.loras=state.loras.filter(l=>!acceleratorKind(l.name));
+        syncSpeedText();
+      }
       state.unet = e.target.value;
       const uLow = (state.unet || "").toLowerCase();
       if (bootstrap && uLow.includes("moss")) {
