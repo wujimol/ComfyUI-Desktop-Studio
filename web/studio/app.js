@@ -292,6 +292,8 @@
         } catch {sheet.close();showToast("请选择画室 3.0 导出的设置");}
       };
       panel("画室偏好").append(
+        action("发送当前配置到手机",sendMobileMix,"primary"),
+        el("small","仅共享模型、LoRA、画幅和采样参数。同一 ComfyUI 用户下的手机可在「预设」中接收最新一份，不含提示词、种子或参考图。"),
         check("减少动画",state.calm,v=>{state.calm=v;document.body.classList.toggle("calm",v);saveState();}),
         check("完成时播放轻提示音",state.chime,v=>{state.chime=v;if(v)ring();saveState();}),
         check("提示词高亮",state.color,v=>{state.color=v;paint();saveState();}),
@@ -2439,6 +2441,36 @@
       document.body.style.cursor = "";
       saveState();
     });
+  }
+
+  // Share only the inference configuration, never prompt text or local UI state.
+  async function sendMobileMix(event) {
+    const button=event.currentTarget;
+    if(!bootstrap || button.disabled)return;
+    const {mode,unet,clip,clipType,vae,ckpt,width,height,steps,cfg,sampler,scheduler,batch}=state;
+    const isMoss=mode!=="ckpt" && !!mossKind(unet);
+    const layers=new Map();
+    for(const l of state.loras){
+      if(!l.name)continue;
+      const enabled=l.enabled!==false && !(isMoss && /anima|hgk/i.test(l.name) && !/moss/i.test(l.name));
+      layers.set(l.name,{name:l.name,strength:Number(l.strength??1),enabled});
+    }
+    for(const l of extractPromptLoras(fullPrompt()).found){
+      layers.set(l.name,{name:l.name,strength:l.strength,clipStrength:l.clipStrength,enabled:true});
+    }
+    const config={mode,unet,clip,clipType,vae,ckpt,width,height,steps,cfg,sampler,scheduler,batch,loras:[...layers.values()]};
+    const label=isMoss?mossLabels[mossKind(unet)]:shortLoraName(mode==="ckpt"?ckpt:unet);
+    const data={version:1,sentAt:Date.now(),name:(label+" · "+steps+" 步 · "+width+"×"+height).slice(0,32),config};
+    button.disabled=true;
+    try{
+      const response=await fetch("/api/userdata/studio-mobile-v1.json?overwrite=true",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)
+      });
+      if(!response.ok)throw Error();
+      sheet.close();
+      showToast("已发送 · 手机画室 → 预设 → 电脑发来的配置",4500);
+    }catch{showToast("发送失败，请检查 ComfyUI 连接或用户数据权限",4000);}
+    finally{button.disabled=false;}
   }
 
   function bindEvents() {
