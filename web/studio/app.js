@@ -650,8 +650,132 @@
     return list[0];
   }
 
+  const mossLabels={base:"Base",heal:"Heal",sft:"SFT"};
+  function mossKind(name){
+    const file=shortLoraName(name).toLowerCase();
+    return /moss/.test(file) ? file.match(/(?:^|[-_. ])(base|heal|sft)(?:$|[-_. ])/i)?.[1] || "" : "";
+  }
+  function acceleratorKind(name){
+    const file=shortLoraName(name).toLowerCase();
+    if(/^hgk[-_]/.test(file))return "";
+    if(/^(helives_v1[ab]|lodestones_dmd|lora_dmd2)$/.test(file) || /hades.*moss.*turbo.*faithful/.test(file))return "base";
+    if(!/(?:^|[-_. ])(?:turbo|dmd2?|ladd\d*)(?:$|[-_. ])/.test(file))return "";
+    if(!/moss|8[-_ ]?steps?|helives|lodestones/.test(file))return "";
+    return file.match(/(?:^|[-_. ])(heal|sft|base)(?:$|[-_. ])/)?.[1] || "";
+  }
+  function speedLabel(name){
+    if(!name)return "原速";
+    const f=shortLoraName(name);
+    if(/faithful/i.test(f))return "Faithful";
+    if(/dmd2/i.test(f))return "DMD2";
+    if(/dmd/i.test(f))return "DMD";
+    const suffix=f.match(/[_-](v\d+[ab])\b/i)?.[1];
+    return suffix?"Turbo "+suffix:"Turbo";
+  }
+  function speedOptions(kind){
+    return bootstrap.loras.filter(name=>acceleratorKind(name)===kind);
+  }
+  function activeSpeed(){
+    return state.loras.find(l=>l.enabled!==false && acceleratorKind(l.name));
+  }
+  function mossModel(kind){
+    const models=bootstrap.unets.filter(n=>mossKind(n)===kind);
+    return [state.unet,state.mossVariants?.[kind],models.find(n=>/bf16/i.test(n)),models[0]].find(n=>models.includes(n));
+  }
+  // Keep sampling choices independent of the prompt, seed, resolution and style LoRAs.
+  function rememberMoss(){
+    const kind=mossKind(state.unet);
+    if(!kind || state.mode==="ckpt")return;
+    const item=activeSpeed(),name=item?.name||"";
+    if(item && acceleratorKind(name)!==kind)return;
+    (state.mossVariants??={})[kind]=state.unet;
+    state.mossRecipes??={};
+    const recipe=state.mossRecipes[state.unet]??={};
+    recipe.last=name;
+    const {steps,cfg,sampler,scheduler}=state;
+    recipe[name||"standard"]={steps,cfg,sampler,scheduler,strength:item?.strength??1};
+  }
+  function applyMoss(unet,requested){
+    const kind=mossKind(unet),options=speedOptions(kind);
+    const recipe=state.mossRecipes?.[unet]||{};
+    const preferred=options.find(n=>shortLoraName(n)===shortLoraName(mossTurbo))
+      ||options.find(n=>/turbo|helives/i.test(n))||options[0];
+    const choice=requested??recipe.last??preferred;
+    const name=options.includes(choice)?choice:"";
+    const saved=recipe[name||"standard"];
+    const keepEncoder=state.mode!=="ckpt" && state.clipType==="moss_image";
+    const clip=(keepEncoder && bootstrap.clips.includes(state.clip) && /qwen3[._]5/i.test(state.clip) && state.clip)
+      ||bootstrap.clips.find(n=>/qwen3[._]5.*9b.*int8/i.test(n))||bootstrap.clips.find(n=>/qwen3[._]5/i.test(n));
+    const vae=(keepEncoder && bootstrap.vaes.includes(state.vae) && /flux2[-_]vae/i.test(state.vae) && state.vae)
+      ||bootstrap.vaes.find(n=>/flux2[-_]vae_small/i.test(n))||bootstrap.vaes.find(n=>/flux2[-_]vae/i.test(n));
+    if(!clip || !vae || !bootstrap.clip_types.includes("moss_image")){
+      showToast("缺少 MOSS 编码器或 Flux2 VAE，未切换底模");
+      $("unetSelect").value=state.unet;
+      return false;
+    }
+    const sampler=saved?.sampler??(name?"euler":"er_sde");
+    const scheduler=saved?.scheduler??"simple";
+    Object.assign(state,{mode:"split",unet,clip,vae,clipType:"moss_image",lorasInit:true,
+      steps:saved?.steps??(name?8:25),cfg:saved?.cfg??(name?1:2.5),
+      sampler:bootstrap.samplers.includes(sampler)?sampler:pickMatch(bootstrap.samplers,["euler"]),
+      scheduler:bootstrap.schedulers.includes(scheduler)?scheduler:pickMatch(bootstrap.schedulers,["simple"])});
+    state.snapref.enabled=false;
+    state.loras=state.loras.filter(l=>!acceleratorKind(l.name));
+    for(const l of state.loras)if(/anima|hgk/i.test(l.name)&&!/moss/i.test(l.name))l.enabled=false;
+    if(name)state.loras.unshift({name,strength:saved?.strength??1,enabled:true});
+    return true;
+  }
+  function selectMoss(unet,speed,disabledItem){
+    rememberMoss();
+    if(!applyMoss(unet,speed))return;
+    if(disabledItem)state.loras.unshift({...disabledItem,enabled:false});
+    saveState();syncUIFromState();
+    showToast(mossLabels[mossKind(unet)]+" · "+speedLabel(activeSpeed()?.name)+" · "+state.steps+" 步 · CFG "+state.cfg,1500);
+  }
+  function handleAccelerator(name,enabled,disabledItem){
+    const kind=acceleratorKind(name);
+    if(!kind || state.mode==="ckpt" || !mossKind(state.unet))return false;
+    if(enabled && (kind!==mossKind(state.unet)||!bootstrap.loras.includes(name))){
+      showToast("请先选择对应的 "+mossLabels[kind]+" 底模，并检查加速文件");
+      renderLoras();
+    }else{
+      selectMoss(state.unet,enabled?name:"",disabledItem);
+    }
+    return true;
+  }
+  function renderMossBar(){
+    const kind=state.mode!=="ckpt" && mossKind(state.unet);
+    $("mossBar").classList.toggle("hidden",!kind||!bootstrap);
+    if(!kind||!bootstrap)return;
+    const models=$("mossModels"),speed=$("mossSpeed");
+    models.replaceChildren();
+    for(const [k,label] of Object.entries(mossLabels)){
+      const unet=mossModel(k);
+      if(!unet)continue;
+      const b=action(label,()=>{if(state.unet!==unet)selectMoss(unet);});
+      b.title=unet;
+      b.setAttribute("aria-pressed",String(k===kind));
+      models.append(b);
+    }
+    const selected=activeSpeed()?.name||"";
+    speed.replaceChildren();
+    const options=speedOptions(kind);
+    for(const name of ["",...options]){
+      const steps=name===selected?state.steps:state.mossRecipes?.[state.unet]?.[name||"standard"]?.steps??(name?8:25);
+      const option=new Option(speedLabel(name)+" · "+steps+" 步",name);
+      option.title=name||"不使用加速 LoRA";
+      speed.add(option);
+    }
+    speed.value=selected;
+    speed.disabled=!options.length;
+    speed.classList.toggle("fast",!!selected);
+    speed.title=selected||(!options.length?"未安装匹配的加速 LoRA":"不使用加速 LoRA");
+    speed.onchange=()=>selectMoss(state.unet,speed.value);
+  }
+
   function initDefaultsFromBootstrap() {
     if (!bootstrap) return;
+    const previous=state.unet;
     if (state.mode === "auto") {
       if (bootstrap.unets.length && (!bootstrap.checkpoints.length || bootstrap.unets.some((u) => u.toLowerCase().includes("anima")))) {
         state.mode = "split";
@@ -662,7 +786,8 @@
       }
     }
     if (!state.unet || !bootstrap.unets.includes(state.unet)) {
-      state.unet = pickMatch(bootstrap.unets, ["anima-turbo-v1.2.", "anima-turbo", "anima", "flux"]);
+      state.unet = (mossStudio && (mossModel("heal")||mossModel("base")||mossModel("sft")))
+        || pickMatch(bootstrap.unets, ["anima-turbo-v1.2.", "anima-turbo", "anima", "flux"]);
     }
     if (!state.clip || !bootstrap.clips.includes(state.clip)) {
       state.clip = pickMatch(bootstrap.clips, ["qwen_3", "qwen", "t5", "clip"]);
@@ -683,6 +808,14 @@
     }
     if (!bootstrap.schedulers.includes(state.scheduler)) {
       state.scheduler = bootstrap.schedulers.includes("simple") ? "simple" : bootstrap.schedulers[0];
+    }
+    const kind=mossKind(state.unet);
+    if(kind && state.mode!=="ckpt"){
+      const speeds=state.loras.filter(l=>l.enabled!==false&&acceleratorKind(l.name));
+      if(previous!==state.unet || state.clipType!=="moss_image" || !/qwen3[._]5/i.test(state.clip) || !/flux2[-_]vae/i.test(state.vae)
+          || speeds.length>1 || speeds.some(l=>acceleratorKind(l.name)!==kind||!bootstrap.loras.includes(l.name))){
+        applyMoss(state.unet);
+      }
     }
     // Default SnapRef adapter
     const adapters = bootstrap.snapref_adapters || [];
@@ -927,6 +1060,7 @@
       chk.type = "checkbox";
       chk.checked = item.enabled !== false;
       chk.onchange = () => {
+        if(handleAccelerator(item.name,chk.checked,chk.checked?null:item))return;
         item.enabled = chk.checked;
         saveState();
         renderLoras();
@@ -989,6 +1123,7 @@
       delBtn.textContent = "×";
       delBtn.title = "移除此 LoRA";
       delBtn.onclick = () => {
+        if(item.enabled!==false && handleAccelerator(item.name,false))return;
         state.loras.splice(idx, 1);
         saveState();
         renderLoras();
@@ -1003,15 +1138,16 @@
   }
 
   function updateLoraPromptHint() {
-    const { found, missing } = extractPromptLoras(fullPrompt());
+    const { found, missing, ignored } = extractPromptLoras(fullPrompt());
     const hint = $("loraPromptHint");
-    if (!found.length && !missing.length) {
+    if (!found.length && !missing.length && !ignored.length) {
       hint.classList.add("hidden");
       hint.textContent = "";
       return;
     }
     const parts = [];
     if (found.length) parts.push("提示词内已含: " + found.map((x) => `${shortLoraName(x.name)}(${x.strength})`).join(", "));
+    if (ignored.length) parts.push("加速以顶部选择为准，已忽略：" + ignored.join(", "));
     if (missing.length) parts.push("未找到: " + missing.join(", "));
     hint.textContent = parts.join(" · ");
     hint.classList.remove("hidden");
@@ -1147,7 +1283,7 @@
     $("modelSummaryBadge").textContent = modelShort ? `${isSplit ? "分体" : "整合"} · ${modelShort}` : (isSplit ? "分体模式" : "整合包");
     $("secCard-model").classList.add("is-active");
     let dockModel = "模型";
-    if (/moss/i.test(modelShort)) dockModel = "MOSS";
+    if (/moss/i.test(modelShort)) dockModel = mossLabels[mossKind(modelShort)]||"MOSS";
     else if (/turbo/i.test(modelShort)) dockModel = "Turbo";
     else if (/base/i.test(modelShort)) dockModel = "Base";
     else if (/anima/i.test(modelShort)) dockModel = "Anima";
@@ -1223,6 +1359,7 @@
     renderLoras();
     renderSnapref();
     syncDockUI();
+    renderMossBar();
   }
 
   function resolveLoraName(rawName) {
@@ -1246,13 +1383,17 @@
   function extractPromptLoras(text) {
     const found = [];
     const missing = [];
+    const ignored = [];
+    const managed=state.mode!=="ckpt" && mossKind(state.unet);
     const re = /<lora:([^:>]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>/gi;
     const cleanedRaw = (text || "").replace(re, (_, rawName, w1, w2) => {
       const matched = resolveLoraName(rawName);
       const strength = w1 !== undefined ? parseFloat(w1) : 1.0;
       const clipStr = w2 !== undefined ? parseFloat(w2) : strength;
       if (matched) {
-        if (!isNaN(strength) && strength !== 0) {
+        if(managed && acceleratorKind(matched) && matched!==activeSpeed()?.name){
+          ignored.push(shortLoraName(matched));
+        }else if (!isNaN(strength) && strength !== 0) {
           found.push({ name: matched, strength, clipStrength: isNaN(clipStr) ? strength : clipStr });
         }
       } else {
@@ -1266,7 +1407,7 @@
       .replace(/,[ \t]*,/g, ",")
       .replace(/[ \t]{2,}/g, " ")
       .trim();
-    return { cleaned, found, missing };
+    return { cleaned, found, missing, ignored };
   }
 
   function buildPromptGraph(single=false) {
@@ -1281,7 +1422,8 @@
       saveState();
     }
 
-    const { cleaned: posClean, found: promptLoras, missing: missingLoras } = extractPromptLoras(fullPrompt());
+    const { cleaned: posClean, found: promptLoras, missing: missingLoras, ignored } = extractPromptLoras(fullPrompt());
+    if(ignored.length)showToast("加速以顶部选择为准，已跳过提示词里的其他加速 LoRA");
     if (missingLoras.length) {
       showToast("未找到 LoRA: " + missingLoras.join(", "), 3500);
     }
@@ -1523,7 +1665,7 @@
     } catch {}
   }
   function syncQueue(){
-    try{sessionStorage.setItem(queueKey,JSON.stringify({current,pending,failed,paused,avg}));}
+    try{sessionStorage.setItem(queueKey,JSON.stringify({current,pending,failed,paused,avg,queueVersion:2}));}
     catch{showToast("浏览器空间不足，刷新可能丢失等待任务");}
     $("waiting").textContent=paused?"暂停":String(pending.length);
     $("queueBtn").classList.toggle("active",paused||!!failed.length);
@@ -1571,8 +1713,8 @@
         field("自定义张数 · 1–64",n),action("确定",()=>set(+n.value),"primary"));
     };
     $("stopBtn").onclick=async()=>{
-      const job=current;if(!job?.id)return;
-      job.stopping=true;paused=true;syncQueue();
+      const job=current;if(!job?.id||job.stopping)return;
+      job.stopping=true;syncQueue();
       try{
         const res=await fetch("/studio/api/status?prompt_id="+encodeURIComponent(job.id),{cache:"no-store"});
         if(!res.ok)throw Error();
@@ -1586,13 +1728,19 @@
           if(!r.ok)throw Error();
         }else if(st.prompt_done)job.stopping=false;
         else throw Error();
-        schedule(200);
-      }catch{job.stopping=false;syncQueue();showToast("无法确认停止，后续任务已暂停");}
+        if(current===job)schedule(200);
+      }catch{
+        if(current!==job)return;
+        job.stopping=false;syncQueue();schedule(200);
+        showToast("无法确认取消，正在查询当前任务状态");
+      }
     };
     try{
       const saved=JSON.parse(sessionStorage.getItem(queueKey)||"null");
       if(saved){
         ({current,pending,failed,paused,avg}=saved);
+        // Old versions paused on every stop, even with an empty queue.
+        if(!saved.queueVersion && !pending.length && !failed.length && (!current||current.stopping))paused=false;
         if(current&&!current.id){
           current.err="提交结果未知，请先核对图库";failed.unshift(current);current=null;paused=true;
         }
@@ -1687,7 +1835,7 @@
     clearTimeout(statusTimer);clearInterval(elapsedTimer);
     current=null;activePromptId=null;setGeneratingUI(false);
     if(job.stopping&&!images.length){
-      setStatus("online","已停止");showToast("后续队列已暂停");
+      setStatus("online","已取消");showToast(paused?"已取消当前任务，队列仍暂停":"已取消当前任务");
     }else if(err){
       paused=true;failed.unshift({...job,err});failed.length=Math.min(20,failed.length);
       setStatus("error","已暂停");showToast("任务异常，请在队列中查看或重试",4000);
@@ -2532,6 +2680,7 @@
     $("btnAddLora").onclick = () => {
       const name = $("loraPicker").value;
       if (!name) return showToast("当前没有可用的 LoRA 模型");
+      if(handleAccelerator(name,true))return;
       const existing = state.loras.find((x) => x.name === name);
       if (existing) {
         existing.enabled = true;
@@ -2708,6 +2857,8 @@
       onChange: (v) => {
         state.steps = v;
         syncQuickChips();
+        const option=$("mossSpeed").selectedOptions[0];
+        if(option)option.textContent=speedLabel(option.value)+" · "+v+" 步";
         saveState();
         updateParamsSummary();
       },
@@ -2755,6 +2906,9 @@
     };
 
     $("unetSelect").onchange = (e) => {
+      if(bootstrap && mossKind(e.target.value))return selectMoss(e.target.value);
+      rememberMoss();
+      if(mossKind(state.unet))state.loras=state.loras.filter(l=>!acceleratorKind(l.name));
       state.unet = e.target.value;
       const uLow = (state.unet || "").toLowerCase();
       if (bootstrap && uLow.includes("moss")) {
@@ -2763,12 +2917,6 @@
         if (mc) state.clip = mc;
         if (bootstrap.clip_types && bootstrap.clip_types.includes("moss_image")) state.clipType = "moss_image";
         if (mv) state.vae = mv;
-        if(mossStudio && uLow==="moss_image_base_bf16.safetensors" && bootstrap.loras.includes(mossTurbo)){
-          state.loras=[{name:mossTurbo,strength:1,enabled:true},...state.loras.filter(l=>l.name!==mossTurbo && !/anima|hgk/i.test(l.name))];
-          Object.assign(state,{steps:8,cfg:1,sampler:"euler",scheduler:"simple"});
-          state.snapref.enabled=false;
-          saveState();syncUIFromState();showToast("MOSS Base · 8 步加速已开启");return;
-        }
         state.steps = 25;
         state.cfg = 2.5;
         if (bootstrap.samplers && bootstrap.samplers.includes("er_sde")) state.sampler = "er_sde";
@@ -2782,7 +2930,7 @@
         showToast("已切至 MOSS-Image：自动配对 Qwen3.5 + Flux2 VAE + 25步/CFG 2.5（支持中文自然语言）", 4200);
         return;
       } else if (bootstrap && uLow.includes("anima")) {
-        for(const l of state.loras)if(l.name===mossTurbo)l.enabled=false;
+        for(const l of state.loras)if(/moss/i.test(l.name))l.enabled=false;
         const ac = pickMatch(bootstrap.clips, ["qwen_3_06b", "qwen_3"]);
         const av = pickMatch(bootstrap.vaes, ["qwen_image_vae"]);
         if (ac) state.clip = ac;
@@ -2806,7 +2954,7 @@
         return;
       }
       saveState();
-      updateParamsSummary();
+      syncUIFromState();
     };
     $("clipSelect").onchange = (e) => { state.clip = e.target.value; saveState(); };
     $("clipTypeSelect").onchange = (e) => { state.clipType = e.target.value; saveState(); };
@@ -3283,7 +3431,26 @@
   }
 
   function applyImportedMeta(meta) {
+    rememberMoss();
     const importedParts = [];
+    const importedModel=bootstrap && meta.mode==="auto" && meta.unet && resolveFromList(bootstrap.unets,meta.unet);
+    const kind=importedModel ? mossKind(importedModel) : state.mode!=="ckpt" && mossKind(state.unet);
+    let importedLoras=meta.loras;
+    if(bootstrap && kind && meta.mode!=="ckpt" && Array.isArray(importedLoras) && (importedModel||importedLoras.length)){
+      const speed=importedLoras.find(l=>l.enabled!==false && acceleratorKind(l.name)===kind && bootstrap.loras.includes(l.name));
+      const hasSpeed=importedLoras.some(l=>acceleratorKind(l.name));
+      if(importedModel || hasSpeed){
+        if(!applyMoss(importedModel||state.unet,speed?.name||""))return;
+      }else if(activeSpeed()){
+        importedLoras=[activeSpeed(),...importedLoras];
+      }
+      const selected=speed||(!importedModel&&!hasSpeed?activeSpeed():null);
+      importedLoras=importedLoras.filter(l=>!acceleratorKind(l.name)||l===selected);
+      if(hasSpeed&&!speed){
+        importedParts.push("加速不匹配，使用原速");
+        meta={...meta,steps:undefined,cfg:undefined,sampler:undefined,scheduler:undefined};
+      }
+    }
 
     if (meta.posPrompt !== undefined) {
       state.posPrompt = meta.posPrompt;
@@ -3321,10 +3488,9 @@
     }
     if (bootstrap) {
       if (meta.mode === "auto" && meta.unet) {
-        const uHit = resolveFromList(bootstrap.unets, meta.unet);
-        if (uHit) {
-          state.mode = "auto";
-          state.unet = uHit;
+        if (importedModel) {
+          state.mode = "split";
+          state.unet = importedModel;
         }
         if (meta.clip) {
           const cHit = resolveFromList(bootstrap.clips, meta.clip);
@@ -3345,10 +3511,10 @@
         }
       }
     }
-    if (Array.isArray(meta.loras) && meta.loras.length) {
-      state.loras = meta.loras;
+    if (Array.isArray(importedLoras) && importedLoras.length) {
+      state.loras = importedLoras;
       state.lorasInit = true;
-      importedParts.push(`${meta.loras.length} 个 LoRA`);
+      importedParts.push(`${importedLoras.length} 个 LoRA`);
     }
 
     saveState();
@@ -3505,15 +3671,13 @@
       const res = await fetch("/studio/api/bootstrap", { cache: "no-store" });
       bootstrap = await res.json();
       if(mossStudio){
-        document.title="MOSS 8 · 画室";
+        document.title="MOSS · 画室";
         const brand=document.querySelector(".brand small");
-        if(brand)brand.textContent="MOSS 8";
-        if(!bootstrap.unets.includes("moss_image_base_bf16.safetensors") ||
-           !bootstrap.clips.includes("qwen3.5_9b_int8_convrot.safetensors") ||
-           !bootstrap.vaes.includes("flux2-vae_small.safetensors") ||
-           !bootstrap.loras.includes(mossTurbo) || !bootstrap.clip_types.includes("moss_image")){
+        if(brand)brand.textContent="MOSS";
+        if(!bootstrap.unets.some(mossKind) || !bootstrap.clips.some(n=>/qwen3[._]5/i.test(n)) ||
+           !bootstrap.vaes.some(n=>/flux2[-_]vae/i.test(n)) || !bootstrap.clip_types.includes("moss_image")){
           bootstrap=null;setStatus("error","MOSS 组件不全");
-          showToast("未安装完整的 MOSS 8 步模型，请使用普通画室入口",7000);return;
+          showToast("请检查 MOSS 底模、Qwen3.5 和 Flux2 VAE 是否安装",7000);return;
         }
       }
       initDefaultsFromBootstrap();
