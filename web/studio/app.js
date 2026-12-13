@@ -1338,7 +1338,46 @@
     $("dockVal-model").textContent = dockModel;
   }
 
+  function fitPrefix(){
+    const area=$("prefixArea"),input=$("prefixEditor");
+    area.hidden=activeTab!=="pos";
+    if(area.hidden)return;
+    if(input.value!==state.prefix)input.value=state.prefix;
+    if(!CSS.supports("field-sizing","content")){
+      const scroll=input.scrollTop;
+      input.style.height="0px";
+      input.style.height=Math.min(input.scrollHeight,Math.max(24,input.closest(".prompt-surface").clientHeight*.55-8))+"px";
+      input.scrollTop=scroll;
+    }
+  }
+  function bindPrefix(){
+    const input=$("prefixEditor");
+    input.addEventListener("input",e=>{
+      state.prefix=input.value;
+      fitPrefix();
+      if(!e.isComposing){saveState();updateTokenCounter();}
+    });
+    input.addEventListener("compositionend",()=>{
+      state.prefix=input.value;saveState();updateTokenCounter();
+    });
+    input.addEventListener("blur",commitPrefix);
+    input.addEventListener("keydown",e=>{
+      if(e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;
+      if(e.key==="ArrowUp"||e.key==="ArrowDown"){
+        e.preventDefault();adjustWeightInEditor(e.key==="ArrowUp" ? .1 : -.1,false,input);
+      }else if(e.key==="Enter"){
+        e.preventDefault();commitPrefix();triggerGenerate();
+      }
+    });
+    input.addEventListener("wheel",e=>{
+      if(!e.ctrlKey||!e.deltaY)return;
+      e.preventDefault();adjustWeightInEditor(e.deltaY<0 ? .1 : -.1,false,input);
+    },{passive:false});
+    if(!CSS.supports("field-sizing","content"))new ResizeObserver(fitPrefix).observe(input.closest(".prompt-surface"));
+  }
+
   function updateTokenCounter() {
+    fitPrefix();
     paint();updateParamsSummary();updateLoraPromptHint();
     const text=activeTab==="pos"?fullPrompt():cleanTags(state.negPrompt);
     const words = text.trim() ? text.trim().split(/[\s,]+/).length : 0;
@@ -1354,6 +1393,7 @@
     pulse($("pigment"),"switching");
     $("tabNeg").classList.toggle("active", !isPos);
     $("promptEditor").value = isPos ? (state.posPrompt || "") : (state.negPrompt || "");
+    $("btnClearPrompt").title=isPos?"仅清空正文，保留固定前缀与 LoRA":"清空负面提示词";
     $("promptEditor").placeholder = isPos
       ? "输入或粘贴正面提示词，例如 @hgkstyle, 1girl, solo..."
       : "输入负面提示词（CFG=1.0 时通常影响极小）...";
@@ -1413,6 +1453,66 @@
   // The panel is the only source of weights for inference. A completed tag
   // links one row to its text, without making unrelated panel rows transient.
   const tagPattern=()=>/<lora:([^:<>\r\n]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>/gi;
+  // Keep the first paragraph reserved for LoRAs. Leave the original spelling
+  // (including an optional CLIP weight) and all non-tag lines intact.
+  function collectLoraParagraph(text,group) {
+    if(!/<lora:/i.test(text))return text;
+    const lines=[];
+    for(const line of text.split("\n")){
+      const matches=Array.from(line.matchAll(tagPattern())).filter(m=>
+        m[1].trim()&&!/(?:^|[,，])[ \t]*⦸[^,，]*$/.test(line.slice(0,m.index)));
+      if(!matches.length){lines.push(line);continue;}
+      for(const m of matches){
+        const name=resolveLoraName(m[1]);
+        const key=name||m[1].trim().toLowerCase();
+        group.set(key,m[0]);
+      }
+      let rest=line;
+      for(const m of matches.reverse()){
+        let start=m.index,end=start+m[0].length;
+        const right=rest.slice(end).match(/^[ \t]*[,，][ \t]*/);
+        const left=rest.slice(0,start).match(/[,，][ \t]*$/);
+        if(right)end+=right[0].length;
+        else if(left&&!rest.slice(end).trim())start-=left[0].length;
+        else if(!start||/[ \t]/.test(rest[start-1]))end+=rest.slice(end).match(/^[ \t]*/)[0].length;
+        rest=rest.slice(0,start)+rest.slice(end);
+      }
+      if(rest.trim())lines.push(rest);
+    }
+    return lines.join("\n");
+  }
+  function arrangeTags(adopt=false,force=false){
+    const fixed=$("prefixEditor");
+    const incoming=tagPattern().test(state.posPrompt);
+    if($("promptEditor").classList.contains("composing"))return;
+    if(!force&&!adopt&&!incoming&&document.activeElement===fixed)return;
+    const tags=new Map();
+    const plain=collectLoraParagraph(state.prefix,tags);
+    const suffix=collectLoraParagraph(state.suffix,tags);
+    // New text pasted into the body takes precedence over an older pinned tag.
+    const body=collectLoraParagraph(state.posPrompt,tags);
+    if(adopt){
+      const hasSpeed=Array.from(tags.keys()).some(n=>tagSpeed(n)===modelFamily()&&tagSpeed(n));
+      for(const item of state.loras){
+        if(!item.name||item.enabled===false||item.tagLinked||tags.has(item.name))continue;
+        if(!bootstrap.loras.includes(item.name)||(hasSpeed&&tagSpeed(item.name)))continue;
+        tags.set(item.name,tagText(item));
+      }
+    }
+    const paragraph=Array.from(tags.values()).join(", ");
+    const prefix=paragraph?paragraph+(plain?"\n"+plain:""):plain;
+    if(prefix===state.prefix&&body===state.posPrompt&&suffix===state.suffix)return;
+    state.prefix=prefix;
+    state.suffix=suffix;
+    state.posPrompt=body;
+    redrawTags();
+  }
+  function commitPrefix(){
+    if(!bootstrap)return;
+    arrangeTags(false,true);
+    saveState();
+  }
+
   function tagSources(){
     return ["prefix","posPrompt","suffix"];
   }
@@ -1455,7 +1555,12 @@
     const editor=$("promptEditor");
     if(activeTab==="pos"&&editor.value!==state.posPrompt){
       const scroll=editor.scrollTop;
+      const tail=editor.value.length-editor.selectionEnd;
       editor.value=state.posPrompt;
+      if(document.activeElement===editor){
+        const cursor=Math.max(0,editor.value.length-tail);
+        editor.setSelectionRange(cursor,cursor);
+      }
       editor.scrollTop=scroll;
     }
     updateTokenCounter();
@@ -1463,18 +1568,16 @@
   // Only write into the editor for an explicit panel action. Never replace
   // textarea contents while the user is composing a prompt.
   function writeTag(item,remove=false){
-    const tags=scanTags().filter(t=>t.name===item.name);
     const enabled=!remove&&item.enabled!==false;
+    const tags=scanTags().filter(t=>t.name===item.name);
     if(tags.length)item.tagField=tags[tags.length-1].field;
     for(const tag of tags.reverse())replaceTagText(tag,enabled?tagText(item,tag.raw):"");
     if(enabled&&!tags.length){
-      const field=tagSources().includes(item.tagField)?item.tagField:"posPrompt";
-      const text=state[field]||"";
-      state[field]=text+(text&&!/[,，\n]\s*$/.test(text)?", ":"")+tagText(item);
-      item.tagField=field;
+      state.prefix+=(state.prefix?"\n":"")+tagText(item);
+      item.tagField="prefix";
     }
     item.tagLinked=enabled;
-    if(tags.length||enabled)redrawTags();
+    if(tags.length||enabled){arrangeTags(false,true);redrawTags();}
   }
   function syncSpeedText(add=false){
     const tags=scanTags().filter(t=>tagSpeed(t.name));
@@ -1502,8 +1605,10 @@
   let tagSnapshot,tagOwner,tagRows;
   function syncPromptRows(){
     if(!bootstrap)return;
-    const key=JSON.stringify([state.mode,state.unet,...tagSources().map(k=>state[k])]);
-    if(tagOwner===state&&tagSnapshot===key&&tagRows===state.loras)return;
+    const snapshot=()=>JSON.stringify([state.mode,state.unet,...tagSources().map(k=>state[k])]);
+    const adopt=tagOwner!==state||tagRows!==state.loras;
+    if(!adopt&&tagSnapshot===snapshot())return;
+    arrangeTags(adopt);
     const linked=new Map();
     let fast=null,changed=false;
     for(const t of scanTags()){
@@ -1533,7 +1638,7 @@
       else item.clipStrength=t.clip;
     }
     if(changed)state.loras=[...rows.values()];
-    tagOwner=state;tagSnapshot=key;tagRows=state.loras;
+    tagOwner=state;tagSnapshot=snapshot();tagRows=state.loras;
     if(changed)renderLoras();
   }
 
@@ -2164,7 +2269,7 @@
   function bindEditor(){
     const ed=$("promptEditor"), layer=$("pigment"), tip=$("tagTip");
     ed.addEventListener("compositionstart",()=>{ed.classList.add("composing");hideAutocomplete();});
-    ed.addEventListener("compositionend",()=>{ed.classList.remove("composing");paint();});
+    ed.addEventListener("compositionend",()=>{ed.classList.remove("composing");tagSnapshot=null;saveState();updateTokenCounter();});
     ed.addEventListener("scroll",()=>{layer.scrollTop=ed.scrollTop;tip.classList.add("hidden");});
     ed.addEventListener("mousemove",e=>{
       if(!state.color||!ready||e.buttons)return;
@@ -2192,7 +2297,7 @@
     $("ctxDelete").onclick=()=>replaceTag(true);
     $("pin").onclick=()=>{
       const a=el("textarea"),b=el("textarea");a.value=state.prefix;b.value=state.suffix;
-      panel("固定提示词").append(el("small","只在生成时拼入正面提示词。清空后保存即可停用。"),
+      panel("固定提示词").append(el("small","前缀显示在正文上方。LoRA 标签会集中到第一段，后缀只在生成时追加。"),
         field("前缀",a),field("后缀",b),action("保存",()=>{
           state.prefix=a.value.trim();state.suffix=b.value.trim();saveState();updateTokenCounter();sheet.close();
         },"primary"));
@@ -2446,7 +2551,7 @@
     const leadSpace = prefix && !prefix.endsWith(" ") && !prefix.endsWith("\n") ? " " : "";
     // Preserve newlines (\r / \n) after cursor — only strip horizontal spaces and optional comma
     const cleanAfter = after.replace(/^[ \t]*,?[ \t]*/, "");
-    const insert = cleanAfter.startsWith("\n") || cleanAfter.startsWith("\r\n") ? tag + "," : tag + ", ";
+    const insert = activeTab==="pos"&&/^<lora:/i.test(tag)?tag:(cleanAfter.startsWith("\n") || cleanAfter.startsWith("\r\n") ? tag + "," : tag + ", ");
     const nextVal = prefix + leadSpace + insert + cleanAfter;
     ed.value = nextVal;
     const newCursor = (prefix + leadSpace + insert).length;
@@ -2486,8 +2591,7 @@
     updateTokenCounter();
   }
 
-  function adjustWeightInEditor(delta, reset = false) {
-    const ed = $("promptEditor");
+  function adjustWeightInEditor(delta, reset = false, ed = $("promptEditor")) {
     const val = ed.value;
     let start = ed.selectionStart || 0;
     let end = ed.selectionEnd || 0;
@@ -2537,7 +2641,9 @@
     ed.value = nextVal;
     ed.focus();
     ed.setSelectionRange(start, start + updated.length);
-    saveEditorText(nextVal);
+    if(ed===$("prefixEditor")){
+      state.prefix=nextVal;saveState();updateTokenCounter();
+    }else saveEditorText(nextVal);
   }
 
   function hideCtxMenu() {
@@ -3876,7 +3982,7 @@
   }
 
   async function init() {
-    bindEvents();bindShell();bindEditor();
+    bindEvents();bindShell();bindEditor();bindPrefix();
     connectWS();
     try {
       const res = await fetch("/studio/api/bootstrap", { cache: "no-store" });
