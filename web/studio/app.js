@@ -1354,28 +1354,10 @@
   }
   function bindPrefix(){
     const input=$("prefixEditor");
-    input.addEventListener("compositionstart",()=>input.classList.add("composing"));
-    input.addEventListener("input",e=>{
-      state.prefix=input.value;
-      if(e.isComposing)fitPromptFields();
-      else {saveState();updateTokenCounter();}
-    });
-    input.addEventListener("compositionend",()=>{
-      input.classList.remove("composing");
-      state.prefix=input.value;saveState();updateTokenCounter();
-    });
     input.addEventListener("blur",commitPrefix);
-    input.addEventListener("keydown",e=>{
-      if(e.isComposing||e.keyCode===229||!(e.ctrlKey||e.metaKey))return;
-      if(e.key==="ArrowUp"||e.key==="ArrowDown"){
-        e.preventDefault();adjustWeightInEditor(e.key==="ArrowUp" ? .1 : -.1,false,input);
-      }else if(e.key==="Enter"){
-        e.preventDefault();commitPrefix();triggerGenerate();
-      }
-    });
     input.addEventListener("wheel",e=>{
       if(!e.ctrlKey||!e.deltaY)return;
-      e.preventDefault();adjustWeightInEditor(e.deltaY<0 ? .1 : -.1,false,input);
+      e.preventDefault();adjustWeightInEditor(e.deltaY<0 ? .1 : -.1,false,input);hideAutocomplete();
     },{passive:false});
     if(!CSS.supports("field-sizing","content"))new ResizeObserver(fitPromptFields).observe($("promptScroll"));
   }
@@ -2193,7 +2175,7 @@
   }
 
   let worker, ready=false, queryId=0, acTimer, paintFrame;
-  let acPending=false, queuedPick=null, blurTimer;
+  let acEditor=null, acPending=false, queuedPick=null, blurTimer;
   const dict=new Map(), asked=new Set();
   function readList(key) {
     try {return JSON.parse(localStorage.getItem(key)||"[]");} catch {return [];}
@@ -2210,7 +2192,7 @@
       worker.onmessage=({data:d})=>{
         if(d.ready){ready=true;paint();return;}
         if(d.info){for(const [k,v] of d.info)dict.set(k,v);paint();return;}
-        if(d.id!==queryId || !d.list || document.activeElement!==$("promptEditor"))return;
+        if(d.id!==queryId || !d.list || !acEditor || document.activeElement!==acEditor)return;
         acPending=false;
         const pick=queuedPick;
         queuedPick=null;
@@ -2284,8 +2266,6 @@
   }
   function bindEditor(){
     const ed=$("promptEditor"), layer=$("pigment"), tip=$("tagTip");
-    ed.addEventListener("compositionstart",()=>{ed.classList.add("composing");hideAutocomplete();});
-    ed.addEventListener("compositionend",()=>{ed.classList.remove("composing");tagSnapshot=null;saveState();updateTokenCounter();});
     $("promptScroll").addEventListener("scroll",()=>tip.classList.add("hidden"),{passive:true});
     ed.addEventListener("mousemove",e=>{
       if(!state.color||!ready||e.buttons)return;
@@ -2401,14 +2381,14 @@
   }
 
   function positionAutocomplete() {
-    const ed = $("promptEditor");
+    const ed = acEditor;
     const pop = $("acPopup");
     if (!ed || !pop || pop.classList.contains("hidden")) return;
 
     // Anchor horizontally to the beginning of the tag, not each typed character.
     const pos=ed.selectionStart || 0;
     const before=ed.value.slice(0,pos);
-    const start=Math.max(before.lastIndexOf(","),before.lastIndexOf("\n"))+1;
+    const start=Math.max(before.lastIndexOf(","),before.lastIndexOf("，"),before.lastIndexOf("\n"))+1;
     const { x, y, lineHeight, rect } = getCaretViewportCoords(ed,pos);
     const bounds=$("promptScroll").getBoundingClientRect();
     if(y+lineHeight<bounds.top||y>bounds.bottom)return hideAutocomplete();
@@ -2439,15 +2419,83 @@
     pop.style.top = Math.round(top) + "px";
   }
 
+  function bindPromptInput(ed){
+    ed.addEventListener("compositionstart",()=>{
+      ed.classList.add("composing");
+      hideAutocomplete();
+    });
+    ed.addEventListener("compositionend",()=>{
+      ed.classList.remove("composing");
+      saveEditorText(ed.value,ed);
+      updateAutocomplete(ed);
+    });
+    ed.addEventListener("paste",hideAutocomplete);
+    ed.addEventListener("input",e=>{
+      if(e.isComposing||ed.classList.contains("composing")){
+        if(ed===$("prefixEditor"))state.prefix=ed.value;
+        fitPromptFields();
+        return;
+      }
+      saveEditorText(ed.value,ed);
+      if(/^(insertFromPaste|insertFromDrop|history|deleteByCut)/.test(e.inputType||""))hideAutocomplete();
+      else updateAutocomplete(ed);
+    });
+    ed.addEventListener("blur",()=>{
+      blurTimer=setTimeout(()=>{if(acEditor===ed)hideAutocomplete();},120);
+    });
+    ed.addEventListener("focus",()=>{
+      clearTimeout(blurTimer);
+      if(acEditor!==ed)hideAutocomplete();
+      else if(acPending)updateAutocomplete(ed);
+    });
+    ed.addEventListener("keydown",e=>{
+      if(e.isComposing||e.keyCode===229||ed.classList.contains("composing"))return;
+      const ctrl=e.ctrlKey||e.metaKey;
+      const arrow=e.key==="ArrowUp"||e.key==="ArrowDown";
+      const visible=acEditor===ed&&acMatches.length&&!$("acPopup").classList.contains("hidden");
+      if(ctrl&&arrow){
+        e.preventDefault();
+        hideAutocomplete();
+        adjustWeightInEditor(e.key==="ArrowUp" ? .1 : -.1,false,ed);
+        return;
+      }
+      if(e.key==="Escape"&&(visible||acPending)){
+        e.preventDefault();hideAutocomplete();return;
+      }
+      if(visible&&arrow){
+        e.preventDefault();
+        acActiveIdx=(acActiveIdx+(e.key==="ArrowUp"?-1:1)+acMatches.length)%acMatches.length;
+        highlightCompletion();
+        return;
+      }
+      if(e.key==="Enter"&&e.shiftKey&&!ctrl){
+        hideAutocomplete();return;
+      }
+      if(visible&&!ctrl&&!e.shiftKey&&(e.key==="Enter"||e.key==="Tab")){
+        e.preventDefault();
+        selectCompletion(acPending&&acActiveIdx!==0?acMatches[acActiveIdx].tag:null);
+        return;
+      }
+      if(e.key==="Enter"&&(ctrl||state.enterToGen!==false)){
+        e.preventDefault();
+        if(e.repeat)return;
+        hideAutocomplete();
+        if(ed===$("prefixEditor"))commitPrefix();
+        showPress($("btnGenerate"));
+        triggerGenerate();
+      }
+    });
+  }
+
   function edSelectionUnchanged(pick){
-    const ed=$("promptEditor");
-    return ed.selectionStart===pick.start && ed.selectionEnd===pick.end;
+    return acEditor===pick.editor && acEditor.selectionStart===pick.start && acEditor.selectionEnd===pick.end;
   }
 
   function selectCompletion(tag){
+    const ed=acEditor;
+    if(!ed||document.activeElement!==ed)return hideAutocomplete();
     if(!acPending)return applyAutocomplete(tag || acMatches[acActiveIdx].tag);
-    const ed=$("promptEditor");
-    queuedPick={tag,start:ed.selectionStart,end:ed.selectionEnd};
+    queuedPick={tag,editor:ed,start:ed.selectionStart,end:ed.selectionEnd};
   }
 
   function highlightCompletion(){
@@ -2463,7 +2511,7 @@
 
   function hideAutocomplete() {
     queryId++;clearTimeout(acTimer);
-    acPending=false;queuedPick=null;
+    acEditor=null;acPending=false;queuedPick=null;
     $("acPopup").classList.add("hidden");
     acMatches = [];
   }
@@ -2475,7 +2523,7 @@
       return;
     }
     const rows=document.createDocumentFragment();
-    const used=new Set($("promptEditor").value.split(/[,\n]/).map(tagKey));
+    const used=new Set((activeTab==="pos"?fullPrompt():acEditor.value).split(/[,，\n]/).map(tagKey));
     acMatches.forEach((m, i) => {
       const row = document.createElement("div");
       row.className = "ac-row" + (i === acActiveIdx ? " active" : "");
@@ -2525,13 +2573,15 @@
     highlightCompletion();
   }
 
-  function updateAutocomplete() {
+  function updateAutocomplete(ed) {
+    if(document.activeElement!==ed)return;
+    if(acEditor!==ed)hideAutocomplete();
+    acEditor=ed;
     clearTimeout(acTimer);const id=++queryId;
     acPending=false;queuedPick=null;
-    const ed = $("promptEditor");
     const pos = ed.selectionStart || 0;
     const before = ed.value.slice(0, pos);
-    const segRaw = before.split(/[,\n]/).pop().trim();
+    const segRaw = before.split(/[,，\n]/).pop().trim();
     const seg = segRaw.toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ").trim();
     if (seg.length < 1) return hideAutocomplete();
 
@@ -2567,27 +2617,26 @@
   }
 
   function applyAutocomplete(tag) {
+    const ed=acEditor;
+    if(!ed||document.activeElement!==ed)return hideAutocomplete();
     remember("studio3.tags",tag,80);
     tag = escapeTagParens(tag);
-    const ed = $("promptEditor");
-    const pos = ed.selectionStart || ed.value.length;
+    const pos = ed.selectionStart;
     const before = ed.value.slice(0, pos);
-    const after = ed.value.slice(pos);
-    const segRaw = before.split(/[,\n]/).pop();
+    const after = ed.value.slice(ed.selectionEnd);
+    const segRaw = before.split(/[,，\n]/).pop();
     const prefix = before.slice(0, before.length - segRaw.length);
     const leadSpace = prefix && !prefix.endsWith(" ") && !prefix.endsWith("\n") ? " " : "";
     // Preserve newlines (\r / \n) after cursor — only strip horizontal spaces and optional comma
-    const cleanAfter = after.replace(/^[ \t]*,?[ \t]*/, "");
-    const insert = activeTab==="pos"&&/^<lora:/i.test(tag)?tag:(cleanAfter.startsWith("\n") || cleanAfter.startsWith("\r\n") ? tag + "," : tag + ", ");
+    const cleanAfter = after.replace(/^[ \t]*[,，]?[ \t]*/, "");
+    const moveToPrefix=ed===$("promptEditor")&&activeTab==="pos"&&/^<lora:/i.test(tag);
+    const insert = moveToPrefix?tag:(cleanAfter.startsWith("\n") || cleanAfter.startsWith("\r\n") ? tag + "," : tag + ", ");
     const nextVal = prefix + leadSpace + insert + cleanAfter;
     ed.value = nextVal;
     const newCursor = (prefix + leadSpace + insert).length;
     ed.setSelectionRange(newCursor, newCursor);
-    if (activeTab === "pos") state.posPrompt = nextVal;
-    else state.negPrompt = nextVal;
-    saveState();
-    updateTokenCounter();
     hideAutocomplete();
+    saveEditorText(nextVal,ed);
     ed.focus();
   }
 
@@ -2611,8 +2660,9 @@
     return start < end ? { start, end } : null;
   }
 
-  function saveEditorText(nextVal) {
-    if (activeTab === "pos") state.posPrompt = nextVal;
+  function saveEditorText(nextVal,ed=$("promptEditor")) {
+    if (ed===$("prefixEditor")) state.prefix = nextVal;
+    else if (activeTab === "pos") state.posPrompt = nextVal;
     else state.negPrompt = nextVal;
     saveState();
     updateTokenCounter();
@@ -2668,9 +2718,7 @@
     ed.value = nextVal;
     ed.focus();
     ed.setSelectionRange(start, start + updated.length);
-    if(ed===$("prefixEditor")){
-      state.prefix=nextVal;saveState();updateTokenCounter();
-    }else saveEditorText(nextVal);
+    saveEditorText(nextVal,ed);
   }
 
   function hideCtxMenu() {
@@ -2758,94 +2806,14 @@
     $("tabNeg").onclick=()=>switchTab("neg");
 
     const ed = $("promptEditor");
-    ed.addEventListener("paste", () => hideAutocomplete());
-    ed.oninput = (ev) => {
-      if (activeTab === "pos") state.posPrompt = ed.value;
-      else state.negPrompt = ed.value;
-      saveState();
-      updateTokenCounter();
-      const itype = (ev && ev.inputType) || "";
-      const suppressAc =
-        itype.startsWith("insertFromPaste") ||
-        itype.startsWith("insertFromDrop") ||
-        itype.startsWith("history") ||
-        itype.startsWith("deleteByCut");
-      if (suppressAc || ev.isComposing) hideAutocomplete();
-      else updateAutocomplete();
-
-    };
-    ed.onblur = () => {blurTimer=setTimeout(hideAutocomplete,120);};
-    ed.addEventListener("focus",()=>{clearTimeout(blurTimer);if(acPending)updateAutocomplete();});
+    bindPromptInput(ed);
+    bindPromptInput($("prefixEditor"));
     $("promptScroll").addEventListener("scroll", () => {
       if (!$("acPopup").classList.contains("hidden")) positionAutocomplete();
     });
     window.addEventListener("resize", () => {
       if (!$("acPopup").classList.contains("hidden")) positionAutocomplete();
     });
-    ed.addEventListener("keydown", (e) => {
-      // Never intercept IME composition (Chinese/Japanese input method)
-      if (e.isComposing || e.keyCode === 229) return;
-
-      if ((e.ctrlKey || e.metaKey) && e.key === "ArrowUp") {
-        e.preventDefault();
-        adjustWeightInEditor(0.1, false);
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "ArrowDown") {
-        e.preventDefault();
-        adjustWeightInEditor(-0.1, false);
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        hideAutocomplete();
-        showPress($("btnGenerate"));
-        triggerGenerate();
-        return;
-      }
-
-      if (e.key === "Enter" && e.shiftKey) {
-        hideAutocomplete();
-        return;
-      }
-
-      if(acPending && e.key==="Escape"){
-        e.preventDefault();hideAutocomplete();return;
-      }
-      const acVisible = acMatches.length > 0 && !$("acPopup").classList.contains("hidden");
-      if (acVisible) {
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          acActiveIdx = (acActiveIdx + 1) % acMatches.length;
-          highlightCompletion();
-          return;
-        }
-        if (e.key === "ArrowUp") {
-          e.preventDefault();
-          acActiveIdx = (acActiveIdx - 1 + acMatches.length) % acMatches.length;
-          highlightCompletion();
-          return;
-        }
-        if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
-          e.preventDefault();
-          selectCompletion(acPending && acActiveIdx!==0 ? acMatches[acActiveIdx].tag : null);
-          return;
-        }
-        if (e.key === "Escape") {
-          e.preventDefault();
-          hideAutocomplete();
-          return;
-        }
-      }
-
-      if (e.key === "Enter" && !e.shiftKey && state.enterToGen !== false) {
-        e.preventDefault();
-        showPress($("btnGenerate"));
-        triggerGenerate();
-      }
-    });
-
     // Double-click selects entire tag cleanly
     ed.addEventListener("dblclick", (e) => {
       const b = getTagBoundsAt(ed.value, ed.selectionStart || 0);
