@@ -804,8 +804,7 @@
     if(disabledItem)state.loras.unshift({...disabledItem,enabled:false,tagLinked:false});
     syncSpeedText(!!speed);
     saveState();syncUIFromState();
-    const recipe=mossRef.profile()||state;
-    showToast(mossLabels[mossKind(unet)]+" · "+(recipe.name||speedLabel(activeSpeed()?.name))+" · "+recipe.steps+" 步 · CFG "+recipe.cfg,1500);
+    showToast(mossLabels[mossKind(unet)]+" · "+speedLabel(activeSpeed()?.name)+" · "+state.steps+" 步 · CFG "+state.cfg,1500);
   }
   function handleAccelerator(name,enabled,disabledItem){
     const kind=acceleratorKind(name);
@@ -833,7 +832,6 @@
       b.setAttribute("aria-pressed",String(k===kind));
       models.append(b);
     }
-    if(mossRef.active())return;
     const selected=activeSpeed()?.name||"";
     speed.replaceChildren();
     const options=speedOptions(kind);
@@ -1112,7 +1110,7 @@
 
   function renderLoras() {
     const picker = $("loraPicker");
-    const allLoras = (bootstrap?.loras || []).filter(n=>!mossRef.active() || !acceleratorKind(n));
+    const allLoras = bootstrap?.loras || [];
     const prevPick = picker.value;
     picker.innerHTML = "";
     if (!allLoras.length) {
@@ -1218,12 +1216,6 @@
         renderLoras();
       };
 
-      if(mossRef.active() && acceleratorKind(item.name)){
-        nameEl.textContent="参考中暂停 · "+shortLoraName(item.name);
-        row.classList.add("disabled");
-        chk.checked=false;
-        for(const control of [chk,rng,delBtn,...stepper.querySelectorAll("button,input")])control.disabled=true;
-      }
       row.append(sw, nameEl, rng, stepper, delBtn);
       listEl.appendChild(row);
     });
@@ -1288,10 +1280,10 @@
 
   function syncQuickChips() {
     document.querySelectorAll("#stepsQuick .qchip").forEach((b) => {
-      b.classList.toggle("active", Number(b.dataset.val) === Number((mossRef.profile()||state).steps));
+      b.classList.toggle("active", Number(b.dataset.val) === Number(state.steps));
     });
     document.querySelectorAll("#cfgQuick .qchip").forEach((b) => {
-      b.classList.toggle("active", Math.abs(parseFloat(b.dataset.val) - Number((mossRef.profile()||state).cfg)) < 0.01);
+      b.classList.toggle("active", Math.abs(parseFloat(b.dataset.val) - Number(state.cfg)) < 0.01);
     });
   }
 
@@ -1321,7 +1313,7 @@
   }
 
   function updateParamsSummary() {
-    const enabledLoras = (state.loras || []).filter(x=>x.enabled!==false && !(mossRef.active() && acceleratorKind(x.name)));
+    const enabledLoras = (state.loras || []).filter(x=>x.enabled!==false);
     const loraMap = new Map();
     enabledLoras.forEach((x) => loraMap.set(x.name, x));
     const activeLoraCount = loraMap.size;
@@ -1367,13 +1359,12 @@
     $("secCard-res").classList.add("is-active");
     $("dockVal-res").textContent = `${state.width}×${state.height}`;
 
-    const sample=mossRef.profile()||state;
-    $("samplerSummaryBadge").textContent = `${sample.steps}步 · CFG ${Number(sample.cfg).toFixed(1)}`;
+    $("samplerSummaryBadge").textContent = `${state.steps}步 · CFG ${Number(state.cfg).toFixed(1)}`;
     $("secCard-sampler").classList.add("is-active");
-    $("dockVal-sampler").textContent = `${sample.steps}步·${Number(sample.cfg).toFixed(1)}`;
+    $("dockVal-sampler").textContent = `${state.steps}步·${Number(state.cfg).toFixed(1)}`;
 
     const isSplit = state.mode !== "ckpt";
-    const modelShort = isSplit ? shortLoraName(sample.unet || "") : shortLoraName(state.ckpt || "");
+    const modelShort = isSplit ? shortLoraName(state.unet || "") : shortLoraName(state.ckpt || "");
     $("modelSummaryBadge").textContent = modelShort ? `${isSplit ? "分体" : "整合"} · ${modelShort}` : (isSplit ? "分体模式" : "整合包");
     $("secCard-model").classList.add("is-active");
     let dockModel = "模型";
@@ -1739,9 +1730,23 @@
       character_style:["角色与画风","for the character, outfit and drawing style, ignoring pose and background"]
     };
     const active=()=>!!(enabled && refs.length && caps?.ready && isSft());
-    function profile(){
-      if(!active())return null;
-      return {unet:caps.standard,steps:35,cfg:3.5,sampler:"euler",scheduler:"sgm_uniform",name:"参考 ×"+refs.length};
+    // The reference panel and main speed picker share one per-model recipe.
+    function renderSpeed(){
+      if(!isSft()||!bootstrap)return;
+      const pick=$("crSpeed"),selected=activeSpeed()?.name||"";
+      const options=speedOptions("sft");
+      pick.replaceChildren();
+      for(const name of ["",...options]){
+        const saved=state.mossRecipes?.[state.unet]?.[name||"standard"];
+        const steps=name===selected?state.steps:saved?.steps??(fourStep(name)?4:name?8:25);
+        const option=new Option(speedLabel(name)+" · "+steps+" 步",name);
+        option.title=name||"不使用加速 LoRA";
+        pick.add(option);
+      }
+      pick.value=selected;
+      pick.disabled=busy||!options.length;
+      pick.title=selected||"不使用加速 LoRA";
+      $("crSampling").textContent="SFT · CFG "+Number(state.cfg).toFixed(1)+" · "+state.sampler+" / "+state.scheduler;
     }
     function notice(text,error=false){
       $("crStatus").classList.toggle("error",error);
@@ -1769,6 +1774,7 @@
       $("crIcon").hidden=on;
       if(!on)$("crMini").removeAttribute("src");
       else if($("crMini").getAttribute("src")!==refs[0].url)$("crMini").src=refs[0].url;
+      renderSpeed();
       $("crEnabled").checked=on;
       $("crEnabled").disabled=busy||!refs.length;
       $("crCurrent").disabled=busy||!current()||!caps?.ready;
@@ -1897,6 +1903,10 @@
     }
     function init(){
       caps=bootstrap.mossref;
+      $("crSpeed").onchange=e=>{
+        selectMoss(state.unet,e.target.value);
+        renderSpeed();
+      };
       open.onclick=openPanel;
       $("crClose").onclick=$("crDone").onclick=()=>panel.close();
       panel.onclick=e=>{if(e.target===panel && !busy){
@@ -1935,35 +1945,16 @@
       if(!caps){open.classList.add("hidden");return;}
       if(!isSft())enabled=false;
       paint();
-      const p=profile();
-      for(const id of ["stepsInput","stepsRange","cfgInput","cfgRange","samplerSelect","schedulerSelect","stepsMinus","stepsPlus","cfgMinus","cfgPlus"]){
-        if($(id))$(id).disabled=!!p;
-      }
-      if(p){
-        $("stepsRange").value=p.steps;
-        $("cfgRange").value=p.cfg;
-        $("samplerSelect").value=p.sampler;
-        $("schedulerSelect").value=p.scheduler;
-      }
-      for(const b of document.querySelectorAll("#stepsQuick button,#cfgQuick button"))b.disabled=!!p;
-      if(p){
-        $("stepsInput").value=p.steps;
-        $("cfgInput").value=p.cfg.toFixed(1);
-        syncRangeFill($("stepsRange"));syncRangeFill($("cfgRange"));syncQuickChips();
-        const pick=$("mossSpeed");
-        pick.replaceChildren(new Option(p.name+" · "+p.steps+" 步",""));
-        pick.disabled=true;pick.title="MossRef v2 · 关闭参考后恢复原加速方案";
-      }
     }
     function graph(prompt,seed,layers,batch){
-      const p=profile(),g={};
+      const g={};
       let next=0;
       function add(class_type,inputs){
         const id=String(++next);
         g[id]={class_type,inputs};
         return [id,0];
       }
-      let model=add("UNETLoader",{unet_name:p.unet,weight_dtype:"default"});
+      let model=add("UNETLoader",{unet_name:state.unet,weight_dtype:"default"});
       const clip=add("CLIPLoader",{clip_name:caps.clip,type:"moss_image",device:"default"});
       const vae=add("VAELoader",{vae_name:caps.vae});
       const guide=auto?"":refs.map((r,i)=>"Use Picture "+(i+1)+" "+roles[r.role][1]+".").join(" ");
@@ -1982,19 +1973,21 @@
       if(guide)g[positive[0]]._meta={studioGuide:guide};
       const negative=add("CLIPTextEncode",{clip,text:cleanTags(state.negPrompt)});
       model=add("MossRefApply",{...inputs,positive});
-      // Apply style only on the output model, after the reference has been read.
+      // Apply the selected SFT accelerator and style stack to denoising only.
+      const selected=activeSpeed()?.name;
       for(const layer of layers){
-        if(acceleratorKind(layer.name)||layer.name===caps.legacy)continue;
+        const family=acceleratorKind(layer.name);
+        if(layer.name===caps.legacy || (family && (family!=="sft" || layer.name!==selected)))continue;
         model=add("LoraLoaderModelOnly",{model,lora_name:layer.name,strength_model:layer.strength});
       }
       const latent=add("EmptyFlux2LatentImage",{width:+state.width||832,height:+state.height||1216,batch_size:batch});
-      const samples=add("KSampler",{model,positive,negative,latent_image:latent,seed,steps:p.steps,cfg:p.cfg,
-        sampler_name:p.sampler,scheduler:p.scheduler,denoise:1});
+      const samples=add("KSampler",{model,positive,negative,latent_image:latent,seed,steps:Number(state.steps),cfg:Number(state.cfg),
+        sampler_name:state.sampler,scheduler:state.scheduler,denoise:1});
       const images=add("VAEDecode",{samples,vae});
       add("SaveImage",{images,filename_prefix:"DesktopStudio"});
       return g;
     }
-    return {init,sync,profile,active,graph,openPanel,upload,isSft,busy:()=>busy};
+    return {init,sync,active,graph,openPanel,upload,isSft,busy:()=>busy,count:()=>refs.length};
   })();
 
   function buildPromptGraph(single=false) {
@@ -2339,11 +2332,15 @@
   function triggerGenerate(){
     if(!bootstrap)return showToast("模型列表仍在加载中");
     if(mossRef.busy())return showToast("请等参考图上传完成");
+    const acceleration=activeSpeed()?.name;
+    if(mossRef.active() && acceleration && !speedOptions("sft").includes(acceleration)){
+      return showToast("当前 SFT 加速文件不可用，请重新选择加速方案");
+    }
     if(pending.length+count>100)return showToast("最多等待 100 个任务");
     for(let i=0;i<count;i++){
       const graph=buildPromptGraph(count>1);
       const names=Object.values(graph).filter(n=>n.inputs.lora_name).map(n=>version(n.inputs.lora_name));
-      if(mossRef.active())names.unshift(mossRef.profile().name);
+      if(mossRef.active())names.unshift("参考 ×"+mossRef.count());
       pending.push({graph,label:(names.join(" + ")||"底模")+" · "+state.width+"×"+state.height+" · "+state.posPrompt.slice(0,38)});
     }
     remember("studio3.pos",state.posPrompt);remember("studio3.neg",state.negPrompt);
