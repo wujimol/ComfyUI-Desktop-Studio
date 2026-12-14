@@ -2243,7 +2243,7 @@
   }
 
   // Each tab owns a serialized queue, including a snapshot of each graph.
-  let current=null,pending=[],failed=[],paused=false,count=1,avg=0,speaker;
+  let current=null,pending=[],failed=[],count=1,avg=0,speaker;
   function ring(){
     try {
       speaker ||= new AudioContext();
@@ -2254,21 +2254,20 @@
     } catch {}
   }
   function syncQueue(){
-    try{sessionStorage.setItem(queueKey,JSON.stringify({current,pending,failed,paused,avg,queueVersion:2}));}
+    try{sessionStorage.setItem(queueKey,JSON.stringify({current,pending,failed,avg}));}
     catch{showToast("浏览器空间不足，刷新可能丢失等待任务");}
-    $("waiting").textContent=paused?"暂停":String(pending.length);
-    $("queueBtn").classList.toggle("active",paused||!!failed.length);
-    $("queueBtn").title=paused?"已暂停 · 点击管理队列":failed.length?"有失败任务 · 点击重试":"生成队列";
+    $("waiting").textContent=String(pending.length);
+    $("queueBtn").classList.toggle("active",!!failed.length);
+    $("queueBtn").title=failed.length?"有未完成任务 · 点击查看":"生成队列";
     $("stopBtn").disabled=!current?.id||current.stopping;
-    $("btnGenerate").title=current||paused?"点击将新任务加入队列":"生成图片";
+    $("btnGenerate").title=current?"点击将新任务加入队列":"生成图片";
     if(sheet.open&&sheet.dataset.view==="queue")openQueue();
   }
   function openQueue(){
     const scroll=sheet.scrollTop;
     const box=panel("生成队列","queue");
-    box.append(row(action(paused?"继续":"暂停后续",()=>{paused=!paused;syncQueue();pump();},"active"),
-      action("清空等待",()=>{pending=[];syncQueue();},"danger")));
-    box.append(el("small","本标签页依次提交，刷新可恢复。关闭标签页后未提交的任务不会继续。"));
+    if(pending.length)box.append(row(action("清空等待",()=>{pending=[];syncQueue();},"danger")));
+    box.append(el("small","取消或失败后自动继续下一项。刷新可恢复，关闭标签页会丢失等待任务。"));
     function jobLine(job,label,buttons){
       const line=el("div",label+" · "+job.label,"job");
       if(job.err)line.append(el("div",job.err));
@@ -2327,11 +2326,9 @@
     try{
       const saved=JSON.parse(sessionStorage.getItem(queueKey)||"null");
       if(saved){
-        ({current,pending,failed,paused,avg}=saved);
-        // Old versions paused on every stop, even with an empty queue.
-        if(!saved.queueVersion && !pending.length && !failed.length && (!current||current.stopping))paused=false;
+        ({current,pending,failed,avg}=saved);
         if(current&&!current.id){
-          current.err="提交结果未知，请先核对图库";failed.unshift(current);current=null;paused=true;
+          current.err="提交结果未知，请先核对图库";failed.unshift(current);current=null;
         }
       }
     }catch{current=null;pending=[];failed=[];}
@@ -2357,11 +2354,10 @@
     remember("studio3.pos",state.posPrompt);remember("studio3.neg",state.negPrompt);
     count=1;$("repeatBtn").textContent="×1";icon($("repeatBtn"),"layers");
     if(state.chime && !speaker)try{speaker=new AudioContext();}catch{}
-    if(paused)showToast("队列已暂停，点击左下角队列继续");
     syncQueue();pump();
   }
   async function pump(){
-    if(current||paused||!pending.length)return;
+    if(current||!pending.length)return;
     current=pending.shift();current.started=Date.now();current.clientId=clientId;
     genStartTime=current.started;setGeneratingUI(true);syncQueue();
     updateHud("正在提交");
@@ -2432,10 +2428,10 @@
     clearTimeout(statusTimer);clearInterval(elapsedTimer);
     current=null;activePromptId=null;setGeneratingUI(false);
     if(job.stopping&&!images.length){
-      setStatus("online","已取消");showToast(paused?"已取消当前任务，队列仍暂停":"已取消当前任务");
+      setStatus("online","已取消");showToast("已取消当前任务");
     }else if(err){
-      paused=true;failed.unshift({...job,err});failed.length=Math.min(20,failed.length);
-      setStatus("error","已暂停");showToast("任务异常，请在队列中查看或重试",4000);
+      failed.unshift({...job,err});failed.length=Math.min(20,failed.length);
+      setStatus("error","任务未完成");showToast(pending.length?"本次任务未完成，继续下一项":"任务未完成，可在队列中查看或重试",4000);
     }else{
       avg=avg?avg*.7+secs*.3:secs;
       setStatus("online","完成 "+secs.toFixed(1)+"s");
