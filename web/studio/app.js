@@ -819,7 +819,6 @@
   }
   function renderMossBar(){
     const kind=state.mode!=="ckpt" && mossKind(state.unet);
-    mossRef.sync();
     kj.sync();
     $("mossBar").classList.toggle("hidden",!kind||!bootstrap);
     if(!kind||!bootstrap)return;
@@ -1716,287 +1715,12 @@
     return { cleaned, found, missing, ignored };
   }
 
-  // References only live in this tab. Queued jobs get their own image paths and roles.
-  const mossRef = (() => {
-    const refs=[];
-    let enabled=false, busy=false, auto=false, replacing=-1, customBias=false, caps;
-    const panel=$("crPanel"), open=$("crOpen");
-    const isSft=()=>state.mode!=="ckpt" && mossKind(state.unet)==="sft";
-    const current=()=>displayedItem();
-    const roles={
-      identity:["仅身份 · 脸和发型","only for the character's identity, face, hair and eyes, ignoring clothing, pose, background and drawing style"],
-      character:["角色 · 含服装","for the character and outfit, ignoring the drawing style and background"],
-      style:["仅画风 · 线条和上色","only for linework, shading and drawing style, ignoring identity, clothes and composition"],
-      outfit:["仅服装","only for the outfit, ignoring the character's face, hair, drawing style and background"],
-      character_style:["角色与画风","for the character, outfit and drawing style, ignoring pose and background"]
-    };
-    const active=()=>!!(enabled && refs.length && caps?.ready && isSft());
-    // The reference panel and main speed picker share one per-model recipe.
-    function renderSpeed(){
-      if(!isSft()||!bootstrap)return;
-      const pick=$("crSpeed"),selected=activeSpeed()?.name||"";
-      const options=speedOptions("sft");
-      pick.replaceChildren();
-      for(const name of ["",...options]){
-        const saved=state.mossRecipes?.[state.unet]?.[name||"standard"];
-        const steps=name===selected?state.steps:saved?.steps??(fourStep(name)?4:name?8:25);
-        const option=new Option(speedLabel(name)+" · "+steps+" 步",name);
-        option.title=name||"不使用加速 LoRA";
-        pick.add(option);
-      }
-      pick.value=selected;
-      pick.disabled=busy||!options.length;
-      pick.title=selected||"不使用加速 LoRA";
-      $("crSampling").textContent="SFT · CFG "+Number(state.cfg).toFixed(1)+" · "+state.sampler+" / "+state.scheduler;
-    }
-    function notice(text,error=false){
-      $("crStatus").classList.toggle("error",error);
-      $("crStatus").textContent=text;
-    }
-    function recommend(){
-      $("crStrength").value=0.85;
-      customBias=false;
-      updateBias();
-    }
-    function updateBias(){
-      const role=refs[0]?.role;
-      if(!customBias)$("crBias").value=refs.length>1?0.45:auto?0.35:
-        role==="style"||role==="outfit"?0.15:role==="character_style"?0.45:0.25;
-      $("crValue").textContent=Number($("crStrength").value).toFixed(2);
-      $("crBiasValue").textContent=Number($("crBias").value).toFixed(2);
-    }
-    function paint(){
-      const on=active();
-      open.classList.toggle("hidden",!isSft());
-      open.setAttribute("aria-pressed",String(on));
-      open.title=on?"MossRef · "+refs.length+" 张 · "+(auto?"自动":refs.map(r=>roles[r.role][0].split(" · ")[0]).join("、")):"角色与画风参考";
-      open.setAttribute("aria-label",open.title);
-      $("crMini").hidden=!on;
-      $("crIcon").hidden=on;
-      if(!on)$("crMini").removeAttribute("src");
-      else if($("crMini").getAttribute("src")!==refs[0].url)$("crMini").src=refs[0].url;
-      renderSpeed();
-      $("crEnabled").checked=on;
-      $("crEnabled").disabled=busy||!refs.length;
-      $("crCurrent").disabled=busy||!current()||!caps?.ready;
-      $("crDrop").disabled=busy||!caps?.ready;
-      $("crActions").hidden=refs.length>=3;
-      $("crCount").textContent=refs.length+" / 3";
-      $("crClose").disabled=$("crDone").disabled=busy;
-      $("crManual").disabled=$("crAuto").disabled=busy;
-      $("crManual").setAttribute("aria-pressed",String(!auto));
-      $("crAuto").setAttribute("aria-pressed",String(auto));
-      $("crHint").textContent=!caps?.ready?"缺少 "+(caps?.missing?.join("、")||"MossRef v2")+"，请安装后重启 ComfyUI。":
-        auto?"按提示词决定用途。可用 Picture 1、Picture 2、Picture 3 指定各图要保留的内容。":
-        !refs.length?"最多 3 张，可多选。首图默认仅身份，第二张默认仅画风。":
-        "按图号自动添加参考指令。最多两种用途，同类图片会排在一起。仅身份时建议用画风 LoRA 或提示词指定画风。";
-      updateBias();
-    }
-    function makeButton(text,fn,description){
-      const b=document.createElement("button");
-      b.type="button";b.textContent=text;b.onclick=fn;b.disabled=busy;
-      b.setAttribute("aria-label",description);
-      return b;
-    }
-    function drawRows(){
-      const list=$("crList");list.replaceChildren();
-      refs.forEach((ref,i)=>{
-        const label="图 "+(i+1);
-        const row=document.createElement("div");row.className="cr-row";row.dataset.role=auto?"auto":ref.role;
-        const pic=makeButton("",()=>choose(i),"替换"+label);
-        pic.className="cr-pic";
-        const thumb=document.createElement("img");thumb.src=ref.url;thumb.alt=label;thumb.draggable=false;
-        const sub=document.createElement("small");sub.textContent="替换";pic.append(thumb,sub);
-        const body=document.createElement("div");body.className="cr-details";
-        const caption=document.createElement("div");caption.className="cr-caption";
-        const title=document.createElement("b");title.textContent=label;caption.append(title);
-        if(i)caption.append(makeButton("上移",()=>{
-          const group=auto?[ref]:refs.filter(x=>x.role===ref.role);
-          const from=refs.indexOf(group[0]);
-          if(!auto && refs[i-1].role!==ref.role){
-            refs.splice(from,group.length);refs.unshift(...group);
-          }else [refs[i-1],refs[i]]=[refs[i],refs[i-1]];
-          change();
-        },"上移"+label+"，同类保持相邻"));
-        caption.append(makeButton("移除",()=>{refs.splice(i,1);if(!refs.length)enabled=false;change();},"移除"+label));
-        const select=document.createElement("select");select.setAttribute("aria-label",label+"的参考模式");
-        if(auto)select.add(new Option("自动 · 根据提示词","auto"));
-        else for(const [value,[text]] of Object.entries(roles))select.add(new Option(text,value));
-        select.disabled=auto||busy;
-        select.value=auto?"auto":ref.role;
-        select.onchange=()=>{
-          const proposed=refs.map(x=>x===ref?select.value:x.role);
-          if(new Set(proposed).size>2){
-            select.value=ref.role;
-            notice("最多两种用途。可先合并另外两张的用途，或改用自动识别。",true);return;
-          }
-          ref.role=select.value;change();
-        };
-        body.append(caption,select);row.append(pic,body);list.append(row);
-      });
-    }
-    function change(message="",error=false){
-      if(!auto && refs.length===3 && refs[0].role===refs[2].role && refs[0].role!==refs[1].role){
-        [refs[1],refs[2]]=[refs[2],refs[1]];
-        message+=" 已将同用途的图片排在一起。";
-      }
-      notice(message,error);drawRows();paint();syncUIFromState();
-    }
-    function openPanel(){
-      if(!isSft())return;
-      if(!busy)notice("");
-      drawRows();paint();
-      if(!panel.open)panel.showModal();
-    }
-    function choose(index){
-      replacing=index;
-      $("crFile").multiple=index<0;
-      $("crFile").click();
-    }
-    async function send(file){
-      const ext={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[file?.type];
-      if(!ext)throw Error("请选择 PNG、JPG 或 WebP 图片");
-      if(file.size>32*1024*1024)throw Error("单张图片请控制在 32 MB 以内");
-      if(window.createImageBitmap){
-        const bitmap=await createImageBitmap(file);bitmap.close();
-      }
-      const fd=new FormData();
-      fd.append("image",file,"ref-"+(crypto.randomUUID?.()||Date.now())+"."+ext);
-      fd.append("type","input");fd.append("subfolder","studio-mossref");
-      const res=await fetch("/upload/image",{method:"POST",body:fd,signal:AbortSignal.timeout(90000)});
-      if(!res.ok)throw Error("图片上传失败，请重试");
-      const data=await res.json();
-      if(!data.name||data.type!=="input")throw Error("未收到参考图文件名");
-      return {path:[data.subfolder,data.name].filter(Boolean).join("/"),
-        url:imageUrl({filename:data.name,subfolder:data.subfolder,type:"input"})};
-    }
-    async function upload(files,source,index=-1){
-      if(busy||!caps?.ready||!isSft())return;
-      const items=source?[source]:Array.from(files||[]);
-      if(!items.length)return;
-      if(items.length>(index>=0?1:3-refs.length)){
-        notice("最多 3 张，请减少选择，或点缩略图替换。",true);return;
-      }
-      busy=true;paint();drawRows();
-      let message="",failed=false;
-      try{
-        const additions=[];
-        for(const item of items){
-          notice("正在准备参考图 "+(additions.length+1)+" / "+items.length+"…");
-          let file=item;
-          if(source){
-            const res=await fetch(imageUrl(source),{signal:AbortSignal.timeout(45000)});
-            if(!res.ok)throw Error("当前图片已无法读取，请重新选择");
-            file=await res.blob();
-          }
-          const result=await send(file);
-          const previous=additions.at(-1)||refs.at(-1);
-          const n=refs.length+additions.length;
-          result.role=index>=0?refs[index].role:!n?"identity":n===1?"style":previous.role;
-          additions.push(result);
-        }
-        if(index>=0)refs[index]=additions[0];
-        else refs.push(...additions);
-        enabled=true;
-      }catch(e){
-        failed=true;message=e.name==="Error"?e.message:"无法读取或上传图片，请重试";
-      }finally{busy=false;change(message,failed);}
-    }
-    function init(){
-      caps=bootstrap.mossref;
-      $("crSpeed").onchange=e=>{
-        selectMoss(state.unet,e.target.value);
-        renderSpeed();
-      };
-      open.onclick=openPanel;
-      $("crClose").onclick=$("crDone").onclick=()=>panel.close();
-      panel.onclick=e=>{if(e.target===panel && !busy){
-        const r=panel.getBoundingClientRect();
-        if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)panel.close();
-      }};
-      panel.onkeydown=e=>e.stopPropagation();
-      panel.oncancel=e=>{if(busy)e.preventDefault();};
-      $("crDrop").onclick=()=>choose(-1);
-      $("crFile").onchange=e=>{
-        const files=Array.from(e.target.files);e.target.value="";
-        upload(files,null,replacing);replacing=-1;
-      };
-      $("crCurrent").onclick=()=>upload([],current());
-      $("crEnabled").onchange=e=>{enabled=e.target.checked;change();};
-      $("crStrength").oninput=updateBias;
-      $("crBias").oninput=()=>{customBias=true;updateBias();};
-      $("crReset").onclick=recommend;
-      $("crManual").onclick=()=>{auto=false;change();};
-      $("crAuto").onclick=()=>{auto=true;change();};
-      panel.onpaste=e=>{
-        e.stopPropagation();
-        if(e.clipboardData?.files.length){e.preventDefault();upload(e.clipboardData.files);}
-      };
-      panel.ondragenter=panel.ondragover=e=>{
-        e.stopPropagation();e.preventDefault();panel.classList.add("over");
-      };
-      panel.ondragleave=()=>panel.classList.remove("over");
-      panel.ondrop=e=>{
-        e.stopPropagation();e.preventDefault();panel.classList.remove("over");
-        upload(e.dataTransfer.files);
-      };
-      paint();
-    }
-    function sync(){
-      if(!caps){open.classList.add("hidden");return;}
-      if(!isSft())enabled=false;
-      paint();
-    }
-    function graph(prompt,seed,layers,batch){
-      const g={};
-      let next=0;
-      function add(class_type,inputs){
-        const id=String(++next);
-        g[id]={class_type,inputs};
-        return [id,0];
-      }
-      let model=add("UNETLoader",{unet_name:state.unet,weight_dtype:"default"});
-      const clip=add("CLIPLoader",{clip_name:caps.clip,type:"moss_image",device:"default"});
-      const vae=add("VAELoader",{vae_name:caps.vae});
-      const guide=auto?"":refs.map((r,i)=>"Use Picture "+(i+1)+" "+roles[r.role][1]+".").join(" ");
-      const text={clip,prompt:guide?guide+"\n\n"+prompt:prompt,edit_format:"ai-toolkit",image_strength:0.05};
-      const inputs={model,vae,adapter:caps.adapter,cfg_reference:"positive",ref_edge:refs.length===1?768:512,
-        ref_attn_bias:Number($("crBias").value),target_strength:Number($("crStrength").value)};
-      refs.forEach((ref,i)=>{
-        const image=add("LoadImage",{image:ref.path});
-        const suffix=i?"_"+(i+1):"";
-        inputs["reference_image"+suffix]=image;
-        inputs["role"+suffix]=auto?"auto":ref.role;
-        text["images.image_"+i]=image;
-      });
-      // MossRef supplies cached reference features. The text encoder must not receive a VAE.
-      const positive=add("TextEncodeMOSSImageEdit",text);
-      if(guide)g[positive[0]]._meta={studioGuide:guide};
-      const negative=add("CLIPTextEncode",{clip,text:cleanTags(state.negPrompt)});
-      model=add("MossRefApply",{...inputs,positive});
-      // Apply the selected SFT accelerator and style stack to denoising only.
-      const selected=activeSpeed()?.name;
-      for(const layer of layers){
-        const family=acceleratorKind(layer.name);
-        if(layer.name===caps.legacy || (family && (family!=="sft" || layer.name!==selected)))continue;
-        model=add("LoraLoaderModelOnly",{model,lora_name:layer.name,strength_model:layer.strength});
-      }
-      const latent=add("EmptyFlux2LatentImage",{width:+state.width||832,height:+state.height||1216,batch_size:batch});
-      const samples=add("KSampler",{model,positive,negative,latent_image:latent,seed,steps:Number(state.steps),cfg:Number(state.cfg),
-        sampler_name:state.sampler,scheduler:state.scheduler,denoise:1});
-      const images=add("VAEDecode",{samples,vae});
-      add("SaveImage",{images,filename_prefix:"DesktopStudio"});
-      return kj.apply(g);
-    }
-    return {init,sync,active,graph,openPanel,send,photos:()=>refs.slice(),upload,isSft,busy:()=>busy,count:()=>refs.length};
-  })();
-
   const kj = window.createStudioTools({
-    state:()=>state, caps:()=>bootstrap?.kj, bridge:"StudioMossRefWeight",
+    state:()=>state, caps:()=>bootstrap?.kj, storageId:"StudioMossRefWeight",
     isMoss:()=>state.mode!=="ckpt" && !!mossKind(state.unet),
     editor:()=>activeTab==="pos"?$("promptEditor"):null,
     current:()=>displayedItem(),
-    refs:mossRef.photos, send:mossRef.send, imageUrl,
+    imageUrl,
   });
 
   function buildPromptGraph(single=false) {
@@ -2044,7 +1768,6 @@
       showToast("当前为 MOSS 模型，已自动跳过不兼容的 Anima LoRA: " + skippedIncompat.join(", "), 3200);
     }
     const activeLoras = Array.from(loraMap.values());
-    if(mossRef.active())return mossRef.graph(posClean,seedVal,activeLoras,single?1:Number(state.batch)||1);
     const graph = {};
     let nextId = 1;
     const alloc = () => String(nextId++);
@@ -2337,18 +2060,12 @@
   }
   function triggerGenerate(){
     if(!bootstrap)return showToast("模型列表仍在加载中");
-    if(mossRef.busy())return showToast("请等参考图上传完成");
     const issue=kj.problem();
     if(issue)return showToast(issue);
-    const acceleration=activeSpeed()?.name;
-    if(mossRef.active() && acceleration && !speedOptions("sft").includes(acceleration)){
-      return showToast("当前 SFT 加速文件不可用，请重新选择加速方案");
-    }
     if(pending.length+count>100)return showToast("最多等待 100 个任务");
     for(let i=0;i<count;i++){
       const graph=buildPromptGraph(count>1);
       const names=Object.values(graph).filter(n=>n.inputs.lora_name).map(n=>version(n.inputs.lora_name));
-      if(mossRef.active())names.unshift("参考 ×"+mossRef.count());
       pending.push({graph,label:(names.join(" + ")||"底模")+" · "+state.width+"×"+state.height+" · "+state.posPrompt.slice(0,38)});
     }
     remember("studio3.pos",state.posPrompt);remember("studio3.neg",state.negPrompt);
@@ -2783,7 +2500,7 @@
       if(ctrl&&arrow){
         e.preventDefault();
         hideAutocomplete();
-        adjustWeightInEditor(e.key==="ArrowUp" ? .1 : -.1,false,ed);
+        adjustWeightInEditor(e.key==="ArrowUp" ? .1 : -.1,false,ed,e.shiftKey && e.key==="ArrowDown" ? -1 : undefined);
         return;
       }
       if(e.key==="Escape"&&(visible||acPending)){
@@ -2971,17 +2688,12 @@
   function getTagBoundsAt(text, pos) {
     if (!text) return null;
     let i = Math.max(0, Math.min(pos, text.length));
-    // If cursor sits right on a comma/newline, step left 1 char if possible
-    if (i > 0 && (i === text.length || text[i] === "," || text[i] === "\n")) {
-      if (text[i - 1] !== "," && text[i - 1] !== "\n") i -= 1;
-    }
-    if (text[i] === "," || text[i] === "\n") return null;
-
-    let start = i;
-    while (start > 0 && text[start - 1] !== "," && text[start - 1] !== "\n") start -= 1;
-    let end = i;
-    while (end < text.length && text[end] !== "," && text[end] !== "\n") end += 1;
-
+    const separator=c=>/[,，\r\n]/.test(c);
+    if(i>0 && (i===text.length || separator(text[i])) && !separator(text[i-1]))i--;
+    if(separator(text[i]))return null;
+    let start=i,end=i;
+    while(start>0 && !separator(text[start-1]))start--;
+    while(end<text.length && !separator(text[end]))end++;
     while (start < end && (text[start] === " " || text[start] === "\t")) start += 1;
     while (end > start && (text[end - 1] === " " || text[end - 1] === "\t")) end -= 1;
     return start < end ? { start, end } : null;
@@ -2995,57 +2707,30 @@
     updateTokenCounter();
   }
 
-  function adjustWeightInEditor(delta, reset = false, ed = $("promptEditor")) {
-    const val = ed.value;
-    let start = ed.selectionStart || 0;
-    let end = ed.selectionEnd || 0;
-
-    if (start === end) {
-      const b = getTagBoundsAt(val, start);
-      if (!b) return showToast("请先点中或选中一个标签");
-      start = b.start;
-      end = b.end;
-    } else {
-      // Trim outer horizontal whitespace from manual selection
-      while (start < end && (val[start] === " " || val[start] === "\t")) start += 1;
-      while (end > start && (val[end - 1] === " " || val[end - 1] === "\t")) end -= 1;
-      if (start === end) return;
+  function adjustWeightInEditor(delta, reset=false, ed=$("promptEditor"), exact) {
+    let start=ed.selectionStart, end=ed.selectionEnd;
+    if(start===end) {
+      const bounds=getTagBoundsAt(ed.value,start);
+      if(!bounds)return showToast("请先点中或选中一个标签");
+      ({start,end}=bounds);
     }
-
-    const raw = val.slice(start, end);
-    let updated = raw;
-
-    // Case 1: <lora:name:weight>
-    const loraRe = /^<lora:([^:>]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>$/i;
-    const lm = raw.match(loraRe);
-    if (lm) {
-      const oldW = lm[2] !== undefined ? parseFloat(lm[2]) : 1.0;
-      let nextW = reset ? 1.0 : Math.round((oldW + delta) * 100) / 100;
-      nextW = Math.max(0.1, Math.min(2.0, nextW));
-      const wStr = Number.isInteger(nextW * 10) ? nextW.toFixed(1) : String(nextW);
-      updated = "<lora:"+lm[1]+":"+wStr+(lm[3]===undefined?"":":"+lm[3])+">";
+    const target=kj.weightTarget(ed,start,end);
+    if(!target)return;
+    const {raw}=target;
+    const lm=raw.match(/^<lora:([^:>]+)(?::([+-]?\d*\.?\d+))?(?::([+-]?\d*\.?\d+))?>$/i);
+    let updated;
+    if(lm) {
+      if(exact<0)return showToast("负权重快捷操作仅用于普通标签");
+      const nextW=reset?1:Math.max(.1,Math.min(2,Math.round((Number(lm[2]??1)+delta)*100)/100));
+      const wStr=Number.isInteger(nextW*10)?nextW.toFixed(1):String(nextW);
+      updated="<lora:"+lm[1]+":"+wStr+(lm[3]===undefined?"":":"+lm[3])+">";
     } else {
-      // Case 2: unescaped (inner:weight)
-      const wm = raw.match(/^\((.+):([+-]?\d+(?:\.\d+)?)\)$/);
-      if (wm && !raw.startsWith("\\(")) {
-        const inner = wm[1];
-        const oldW = parseFloat(wm[2]);
-        let nextW = reset ? 1.0 : Math.round((oldW + delta) * 10) / 10;
-        nextW = Math.max(0.1, Math.min(3.0, nextW));
-        if (reset || Math.abs(nextW - 1.0) < 1e-6) updated = inner;
-        else updated = `(${inner}:${nextW.toFixed(1)})`;
-      } else if (!reset) {
-        let nextW = Math.round((1.0 + delta) * 10) / 10;
-        nextW = Math.max(0.1, Math.min(3.0, nextW));
-        updated = `(${raw}:${nextW.toFixed(1)})`;
-      }
+      if(/<lora:/i.test(raw))return showToast("请单独选择普通标签");
+      updated=kj.weightText(target,delta,reset?1:exact);
     }
-
-    const nextVal = val.slice(0, start) + updated + val.slice(end);
-    ed.value = nextVal;
-    ed.focus();
-    ed.setSelectionRange(start, start + updated.length);
-    saveEditorText(nextVal,ed);
+    ed.setRangeText(updated,target.start,target.end,"select");
+    ed.focus({preventScroll:true});
+    saveEditorText(ed.value,ed);
   }
 
   function hideCtxMenu() {
@@ -3142,11 +2827,11 @@
       if (!$("acPopup").classList.contains("hidden")) positionAutocomplete();
     });
     // Double-click selects entire tag cleanly
-    ed.addEventListener("dblclick", (e) => {
-      const b = getTagBoundsAt(ed.value, ed.selectionStart || 0);
+    for(const field of [ed,$("prefixEditor")])field.addEventListener("dblclick", (e) => {
+      const b = getTagBoundsAt(field.value, field.selectionStart || 0);
       if (b) {
         e.preventDefault();
-        ed.setSelectionRange(b.start, b.end);
+        field.setSelectionRange(b.start, b.end);
         hideAutocomplete();
       }
     });
@@ -3212,6 +2897,7 @@
     };
     $("ctxWeightUp").onclick = () => adjustWeightInEditor(0.1, false);
     $("ctxWeightDown").onclick = () => adjustWeightInEditor(-0.1, false);
+    $("ctxWeightNegative").onclick = () => adjustWeightInEditor(0,false,ed,-1);
     $("ctxWeightReset").onclick = () => { adjustWeightInEditor(0, true); hideCtxMenu(); };
 
     document.addEventListener("mousedown", (e) => {
@@ -3439,11 +3125,9 @@
           if (f) imgFiles.push(f);
         }
       }
-      if (imgFiles.length) {
+      if (imgFiles.length && !modelFamily() && bootstrap?.has_snapref && bootstrap.snapref_adapters?.length) {
         e.preventDefault();
-        if(mossRef.isSft()){
-          mossRef.openPanel();mossRef.upload(imgFiles);
-        }else uploadSnaprefFiles(imgFiles);
+        uploadSnaprefFiles(imgFiles);
       }
     });
 
@@ -3638,7 +3322,7 @@
     $("btnRefreshHistory").onclick = () => refreshRecent(false);
 
     window.addEventListener("keydown", (e) => {
-      if(sheet.open||$("crPanel").open)return;
+      if(sheet.open||$("kjPanel").open)return;
       if(e.key==="Escape")originalRequest++;
       if (document.activeElement && ["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)) return;
       if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==="c"
@@ -4258,7 +3942,6 @@
       return types.includes("Files") || types.includes("application/x-studio-image");
     };
     const isInsideSnapref = (target) => {
-      if($("crOpen").contains(target))return true;
       const dSr = $("dockBtn-snapref");
       return !!((srCard && target && srCard.contains(target)) || (dSr && target && dSr.contains(target)));
     };
@@ -4298,13 +3981,6 @@
       e.preventDefault();
       dragDepth = 0;
       overlay.classList.add("hidden");
-      if($("crOpen").contains(e.target)){
-        const item=draggedStudioItem;
-        draggedStudioItem=null;
-        mossRef.openPanel();
-        mossRef.upload(e.dataTransfer.files,item);
-        return;
-      }
       if (isInsideSnapref(e.target)) return;
 
       // 1. Dragged from Studio right history rail or main viewer
@@ -4342,7 +4018,6 @@
     try {
       const res = await fetch("/studio/api/bootstrap", { cache: "no-store" });
       bootstrap = await res.json();
-      mossRef.init();
       kj.sync();
       if(mossStudio){
         const title=moss4Sft?"MOSS 4 SFT":"MOSS";
