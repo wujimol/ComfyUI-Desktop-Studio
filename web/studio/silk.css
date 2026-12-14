@@ -171,6 +171,11 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 .pane-resizer {background:#ffffff08;width:5px}
 .center-pane {min-width:0;background:radial-gradient(ellipse at 50% 40%,#1b2133,#0b0e18 78%);isolation:isolate}
 .stage-overlay-top {padding:0 16px;backdrop-filter:none;border:0}
+.stage-overlay-top .stage-tools {flex:none}
+#copyImage,#btnLbCopy {font-size:12px;white-space:nowrap;color:var(--nai-gold);background:#ffebaf0e;border:1px solid #ffebaf26}
+#copyImage:hover:not(:disabled),#btnLbCopy:hover {background:#ffebaf20}
+#copyImage:disabled {opacity:.45;cursor:default}
+#moreImage {letter-spacing:2px;font-size:11px}
 .stage-info {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em;color:#aeb6cc;font-variant-numeric:tabular-nums}
 .stage-canvas {padding:6px 14px 16px;overflow:hidden}
 #mainImage {border-radius:10px;box-shadow:0 16px 48px #03041266}
@@ -229,8 +234,15 @@ button:hover:not(:disabled),.mini-icon-link:hover,#sheet button:hover {color:var
 .hist-card.active:hover {border-color:var(--nai-gold)}
 .hist-card .hist-star {padding:3px;width:20px;height:20px;background:#10121dc9;color:#fff}
 .hist-card .hist-star svg {width:13px;height:13px}
+.hist-card .hist-copy {position:absolute;top:4px;left:4px;display:grid;place-items:center;width:25px;height:25px;padding:0;border:1px solid #ffffff24;border-radius:7px;color:#fff;background:#10121de0;transition:opacity .15s}
+.hist-card .hist-copy svg {width:15px;height:15px}
+.hist-card .hist-copy:hover {color:var(--nai-gold);background:#252939}
+@media (hover:hover) {
+  .hist-card:not(:hover):not(:focus-within) .hist-copy {opacity:0;pointer-events:none}
+}
 .hist-card .hist-tag {max-width:90%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;background:#0b0d18bd;font-size:10px;border-radius:6px;bottom:3px;left:3px;color:white;padding:1px 4px}
 .hist-card.selected:after {content:"✓";position:absolute;left:5px;top:5px;padding:1px 6px;border-radius:50%;background:#94f0db;color:#0e1522}
+.hist-card.selected .hist-copy {top:32px}
 #selection {justify-content:center;flex-wrap:wrap;margin-bottom:7px;gap:2px}
 #selection button {padding:4px;font-size:11px}
 #lightbox {overflow:hidden;touch-action:none;background:#080a12f5;z-index:1100;padding:0}

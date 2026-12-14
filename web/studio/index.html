@@ -6,7 +6,7 @@
   <title>画室 3.0 · Desktop Studio · ComfyUI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2313152C'/%3E%3Crect x='2' y='2' width='60' height='60' rx='13' fill='none' stroke='%23F5F3C2' stroke-opacity='0.55' stroke-width='2.5'/%3E%3Cpath d='M32 12 C34.5 24 40 29.5 52 32 C40 34.5 34.5 40 32 52 C29.5 40 24 34.5 12 32 C24 29.5 29.5 24 32 12 Z' fill='%23F5F3C2'/%3E%3Ccircle cx='47' cy='17' r='3.2' fill='%23F5F3C2' fill-opacity='0.8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
-  <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.1" />
+  <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.3" />
 </head>
 <body>
   <div id="studioApp">
@@ -359,13 +359,20 @@
     <main class="center-pane" id="centerPane">
       <div class="stage-overlay-top">
         <div class="stage-info" id="stageInfo">准备就绪</div>
-        <div class="stage-tools"><button id="focus" title="专注看图 · Tab" data-icon="focus"></button></div></div><div class="stage-tools floating">
+        <div class="stage-tools">
+          <button id="copyImage" title="复制原图 · Ctrl+C" data-icon="copy" disabled>复制原图</button>
+          <button id="focus" title="专注看图 · Tab" data-icon="focus"></button>
+        </div>
+      </div>
+      <div class="stage-tools floating">
           <button class="tool-btn" id="btnPrevImg" type="button" title="上一张 (←)">◀</button>
           <button class="tool-btn" id="btnNextImg" type="button" title="下一张 (→)">▶</button>
           <button class="tool-btn" id="btnStarCur" type="button" title="收藏/取消收藏">☆</button>
           <button class="tool-btn" id="btnSaveImg" type="button" title="下载原图">⬇ 保存</button>
           <button class="tool-btn" id="btnFullscreen" type="button" title="全屏查看">⛶</button>
-        <button id="copyImage" title="复制图片" data-icon="copy"></button><button id="reuse" title="复用图片参数" data-icon="reuse"></button></div>
+          <button id="reuse" title="复用图片参数" data-icon="reuse"></button>
+          <button id="moreImage" title="更多图片操作" aria-label="更多图片操作" aria-haspopup="dialog">•••</button>
+      </div>
       <div id="imageNote"></div><button class="hidden" id="fresh"></button>
       <div class="stage-canvas" id="stageCanvas">
         <img id="mainImage" alt="当前生成大图" />
@@ -409,6 +416,7 @@
       <div class="lightbox-bar">
         <span id="zoomText"></span>
         <button data-zoom="0">适应</button><button data-zoom="1">100%</button><button data-zoom="2">200%</button><button data-zoom="4">400%</button>
+        <button id="btnLbCopy" type="button" title="复制原图 · Ctrl+C" data-icon="copy">复制原图</button>
         <button class="chip-btn primary-chip" id="btnLbSave" type="button">保存原图</button>
         <button class="chip-btn" id="btnLbClose" type="button">关闭 (Esc)</button>
       </div>
@@ -443,6 +451,6 @@
     <div role="status" class="toast hidden" id="toast"></div>
   </div>
 
-  <script src="/studio/assets/app.js?v=3.3.2"></script>
+  <script src="/studio/assets/app.js?v=3.3.3"></script>
 </body>
 </html>

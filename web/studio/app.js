@@ -401,11 +401,12 @@
         const im=el("img"),tag=el("span","","hist-tag");
         im.alt=item.filename;im.draggable=false;im.loading="lazy";im.decoding="async";im.fetchPriority="low";
         const star=action("",e=>{e.stopPropagation();toggleFavorite(card.item);},"hist-star");
-        star.title="收藏";card.append(im,star,tag);
+        const copy=action("",e=>{e.stopPropagation();copyOriginal(card.item);},"hist-copy");
+        copy.title="复制原图";icon(copy,"copy");
+        star.title="收藏";card.append(im,star,copy,tag);
         card.draggable=true;
         card.ondragstart=e=>{draggedStudioItem=card.item;e.dataTransfer.setData("application/x-studio-image",JSON.stringify(card.item));};
         card.ondragend=()=>{draggedStudioItem=null;$("importDropOverlay").classList.add("hidden");};
-        card.oncontextmenu=e=>{e.preventDefault();imageMenu(card.item);};
         card.onclick=e=>{
           if(e.ctrlKey||e.metaKey||selecting){toggleSelect(card.item);return;}
           $("rightPane").classList.remove("wide");go(card.index);
@@ -473,6 +474,12 @@
     if(navigator.connection?.saveData)return;
     for(const url of urls)if(!warmFrames.has(url))warmFrames.set(url,loadFrame(url,"low"));
   }
+  // Keep the copy target tied to the decoded frame while another image loads.
+  const frameItems=new WeakMap();
+  function displayedItem(){
+    const frame=$("lightbox").classList.contains("hidden")?$("mainImage"):$("lightboxImg");
+    return frameItems.get(frame);
+  }
   async function showMainFrame(item,id,original,adjacent){
     const incoming=loadFrame(frameUrl(item,original));
     try {await incoming.decode();}
@@ -483,7 +490,9 @@
     }
     if(id!==displayId)return;
     incoming.dataset.key=imgKey(item);
+    frameItems.set(incoming,item);
     swapFrame("mainImage",incoming);
+    $("copyImage").disabled=false;
     incoming.classList.add("visible");
     bindMainImage(incoming);
     $("imageNote").textContent=(original?"原图":"预览")+" · "+incoming.naturalWidth+" × "+incoming.naturalHeight;
@@ -503,6 +512,8 @@
     if(scroll)card?.scrollIntoView({block:"nearest"});
     $("emptyStage").classList.toggle("hidden",!!item);
     if(!item){
+      frameItems.delete(main);
+      $("copyImage").disabled=true;
       displayId++;renderedMainUrl="";main.removeAttribute("src");main.classList.remove("visible");
       $("imageNote").textContent="";$("stageInfo").textContent=recentImages.length?"没有符合筛选的图片":"准备就绪";
       main.parentElement.querySelectorAll(".outgoing-image").forEach(n=>n.remove());return;
@@ -512,9 +523,9 @@
     markStar($("btnStarCur"),favSet.has(selectedKey));
     const url=frameUrl(item,state.original);
     if(renderedMainUrl===url)return;
-    if(!$("lightbox").classList.contains("hidden"))openOriginal(item);
     renderedMainUrl=url;
     const id=++displayId;
+    if(!$("lightbox").classList.contains("hidden"))openOriginal(item);
     if(main.getAttribute("src")===url && main.naturalWidth){
       $("imageNote").textContent=(state.original?"原图":"预览")+" · "+main.naturalWidth+" × "+main.naturalHeight;
       return;
@@ -523,6 +534,41 @@
       if(displayId===id && renderedMainUrl===url && $("mainImage").dataset.key!==imgKey(item))$("imageNote").textContent="加载中";
     },350);
     showMainFrame(item,id,state.original,[list[idx-1],list[idx+1]]);
+  }
+  async function originalPng(item){
+    const response=await fetch(frameUrl(item,true));
+    if(!response.ok)throw Error("读取原图失败");
+    const blob=await response.blob();
+    if(blob.type==="image/png")return blob;
+    const bitmap=await createImageBitmap(blob);
+    const canvas=el("canvas");
+    try{
+      canvas.width=bitmap.width;canvas.height=bitmap.height;
+      canvas.getContext("2d").drawImage(bitmap,0,0);
+    }finally{bitmap.close();}
+    return new Promise((resolve,reject)=>canvas.toBlob(
+      png=>png?resolve(png):reject(Error("图片转换失败")),"image/png"));
+  }
+  let copyingImage=false;
+  async function copyOriginal(item){
+    if(!item)return showToast("请等图片加载完成");
+    if(copyingImage)return;
+    if(!navigator.clipboard?.write||!window.ClipboardItem){
+      return showToast("浏览器不支持直接复制，请在全屏原图上右键复制图片",4200);
+    }
+    copyingImage=true;
+    const notice=setTimeout(()=>showToast("正在复制原图…",10000),300);
+    try{
+      // Start the clipboard write during the user gesture, before the fetch resolves.
+      const png=originalPng(item);
+      png.catch(()=>{}); // A denied clipboard request may never consume the image.
+      await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);
+      showToast("已复制原图");
+    }catch(error){
+      showToast(error.name==="NotAllowedError"?"请允许浏览器访问剪贴板，或在全屏原图上右键复制图片":"复制失败，请在全屏原图上右键复制图片",4200);
+    }finally{
+      clearTimeout(notice);copyingImage=false;
+    }
   }
   function imageMenu(item){
     panel("图片操作").append(el("small",item.filename),action("复用生成参数",()=>{sheet.close();importStudioHistoryItem(item);}),
@@ -564,6 +610,7 @@
     if(request!==originalRequest || mainId!==displayId || (!opening && box.classList.contains("hidden")))return;
     pan=null;
     incoming.style.transition="none";
+    frameItems.set(incoming,item);
     swapFrame("lightboxImg",incoming,!opening);
     bindOriginalImage(incoming);
     zoomAt(0);
@@ -571,7 +618,6 @@
     requestAnimationFrame(()=>requestAnimationFrame(()=>incoming.style.removeProperty("transition")));
   }
   function bindMainImage(img){
-    img.oncontextmenu=e=>{e.preventDefault();if(currentItem())imageMenu(currentItem());};
     img.onclick = () => $("btnFullscreen").click();
     img.draggable = true;
     img.ondragstart = (ev) => {
@@ -597,17 +643,8 @@
     $("btnFullscreen").onclick=()=>openOriginal(currentItem());
     $("focus").onclick=()=>{$("studioApp").classList.toggle("focus");};
     $("reuse").onclick=()=>{if(currentItem())importStudioHistoryItem(currentItem());};
-    $("copyImage").onclick=async()=>{
-      const item=currentItem();if(!item)return;
-      try{
-        const blob=await (await fetch(imageUrl(item))).blob();
-        const bitmap=await createImageBitmap(blob),canvas=el("canvas");
-        canvas.width=bitmap.width;canvas.height=bitmap.height;
-        canvas.getContext("2d").drawImage(bitmap,0,0);bitmap.close();
-        const png=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
-        await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);showToast("已复制图片");
-      }catch{showToast("复制失败，请下载原图");}
-    };
+    $("copyImage").onclick=$("btnLbCopy").onclick=()=>copyOriginal(displayedItem());
+    $("moreImage").onclick=()=>{const item=displayedItem();if(item)imageMenu(item);};
     $("fresh").onclick=()=>{
       setUnseen(0);styleFilter="";hours=0;favOnly=false;currentIndex=0;
       markStar($("btnFilterFav"),false);$("btnFilterFav").classList.remove("active");
@@ -626,7 +663,7 @@
       time.value=hours;
       panel("筛选图库").append(field("LoRA",style),field("生成时间",time),
         check("点击图片进行多选",selecting,v=>{selecting=v;selectionUI();}),
-        el("small","也可以按住 Ctrl 点击多选，右键图片可复用参数。"),
+        el("small","按住 Ctrl 点击多选，主图下方的「•••」可复用参数。"),
         action("应用",()=>{styleFilter=style.value;hours=+time.value;sheet.close();currentIndex=0;selectionUI();renderViewerAndHistory();},"primary"));
     };
     $("unselect").onclick=()=>{chosen.clear();selecting=false;selectionUI();renderViewerAndHistory();};
@@ -649,7 +686,7 @@
   function bindOriginalImage(img){
     img.draggable=false;
     img.ondblclick=()=>zoomAt(0);
-    img.onpointerdown=e=>{pan={x:e.clientX-dx,y:e.clientY-dy};img.setPointerCapture(e.pointerId);};
+    img.onpointerdown=e=>{if(e.button!==0)return;pan={x:e.clientX-dx,y:e.clientY-dy};img.setPointerCapture(e.pointerId);};
     img.onpointermove=e=>{if(pan){dx=e.clientX-pan.x;dy=e.clientY-pan.y;zoomAt(zoom);}};
     img.onlostpointercapture=()=>{pan=null;};
   }
@@ -3312,6 +3349,13 @@
       if(sheet.open)return;
       if(e.key==="Escape")originalRequest++;
       if (document.activeElement && ["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)) return;
+      if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==="c"
+         &&!e.defaultPrevented&&!e.isComposing&&!document.activeElement?.isContentEditable
+         &&!window.getSelection()?.toString()&&displayedItem()){
+        e.preventDefault();
+        if(!e.repeat)copyOriginal(displayedItem());
+        return;
+      }
       if(e.key==="Tab"&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&$("lightbox").classList.contains("hidden")&&
          (document.activeElement===document.body||$("studioApp").classList.contains("focus")||$("centerPane").contains(document.activeElement))){
         e.preventDefault();$("focus").click();return;
