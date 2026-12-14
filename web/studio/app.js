@@ -820,6 +820,7 @@
   function renderMossBar(){
     const kind=state.mode!=="ckpt" && mossKind(state.unet);
     mossRef.sync();
+    kj.sync();
     $("mossBar").classList.toggle("hidden",!kind||!bootstrap);
     if(!kind||!bootstrap)return;
     const models=$("mossModels"),speed=$("mossSpeed");
@@ -1985,10 +1986,18 @@
         sampler_name:state.sampler,scheduler:state.scheduler,denoise:1});
       const images=add("VAEDecode",{samples,vae});
       add("SaveImage",{images,filename_prefix:"DesktopStudio"});
-      return g;
+      return kj.apply(g);
     }
-    return {init,sync,active,graph,openPanel,upload,isSft,busy:()=>busy,count:()=>refs.length};
+    return {init,sync,active,graph,openPanel,send,photos:()=>refs.slice(),upload,isSft,busy:()=>busy,count:()=>refs.length};
   })();
+
+  const kj = window.createStudioTools({
+    state:()=>state, caps:()=>bootstrap?.kj, bridge:"StudioMossRefWeight",
+    isMoss:()=>state.mode!=="ckpt" && !!mossKind(state.unet),
+    editor:()=>activeTab==="pos"?$("promptEditor"):null,
+    current:()=>displayedItem(),
+    refs:mossRef.photos, send:mossRef.send, imageUrl,
+  });
 
   function buildPromptGraph(single=false) {
     const seedVal =
@@ -2187,7 +2196,7 @@
     graph[decodeId] = { class_type: "VAEDecode", inputs: { samples: sampleOutRef, vae: vaeRef } };
     const saveId = alloc();
     graph[saveId] = { class_type: "SaveImage", inputs: { filename_prefix: "DesktopStudio", images: [decodeId, 0] } };
-    return graph;
+    return kj.apply(graph);
   }
 
   // Percentages describe sampler steps only. Decoding and saving have no step count.
@@ -2332,6 +2341,8 @@
   function triggerGenerate(){
     if(!bootstrap)return showToast("模型列表仍在加载中");
     if(mossRef.busy())return showToast("请等参考图上传完成");
+    const issue=kj.problem();
+    if(issue)return showToast(issue);
     const acceleration=activeSpeed()?.name;
     if(mossRef.active() && acceleration && !speedOptions("sft").includes(acceleration)){
       return showToast("当前 SFT 加速文件不可用，请重新选择加速方案");
@@ -4336,6 +4347,7 @@
       const res = await fetch("/studio/api/bootstrap", { cache: "no-store" });
       bootstrap = await res.json();
       mossRef.init();
+      kj.sync();
       if(mossStudio){
         const title=moss4Sft?"MOSS 4 SFT":"MOSS";
         document.title=title+" · 画室";
