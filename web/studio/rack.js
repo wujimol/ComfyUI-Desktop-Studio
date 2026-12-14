@@ -309,8 +309,25 @@
     const undoBtn=icon("undo","撤销上一次画风调整",undo);
     const browse=icon("add","打开画风库",openLibrary,"rkBrowse");
     const line=element("div","rkBarLine");
-    line.append(setButton,strip,browse,powerBtn,undoBtn);
-    bar.append(line,combos);
+    const scrollLeft=button("‹","rkScroll",()=>moveStrip(-1),"查看左侧画风");
+    const scrollRight=button("›","rkScroll",()=>moveStrip(1),"查看右侧画风");
+    scrollLeft.hidden=scrollRight.hidden=true;
+    line.append(setButton,scrollLeft,strip,scrollRight,browse,powerBtn,undoBtn);
+    bar.append(line);
+    function moveStrip(dir) {
+      strip.scrollBy({left:dir*Math.max(90,strip.clientWidth-48),
+        behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+    }
+    function updateEdges(){
+      if(!strip.clientWidth)return;
+      const rest=strip.scrollWidth-strip.clientWidth;
+      scrollLeft.hidden=scrollRight.hidden=rest<=1;
+      scrollLeft.disabled=strip.scrollLeft<=1;
+      scrollRight.disabled=strip.scrollLeft>=rest-1;
+    }
+    new ResizeObserver(updateEdges).observe(strip);
+    strip.addEventListener("scroll",updateEdges,{passive:true});
+
     function actions(host) {
       const all=icon("power","全部暂时关闭",power,"rkPower");
       const back=icon("undo","撤销上一次画风调整",undo,"rkUndo");
@@ -326,7 +343,7 @@
     list.setAttribute("aria-label","可用画风");
     const tags=element("div","rkTags");
     const hint=element("small","rkHelp",mobile?"点名称开关 · 拖数字调强度 · 长按管理":"点名称开关 · Alt + 单击独奏 · 滚轮调强度 · 右键管理");
-    library.append(controls,tabs,tags,list,hint);
+    library.append(controls,combos,tabs,tags,list,hint);
     const groups=()=>[...new Set([...known].map(n=>meta(n).group).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh"));
     const filters=[["all","全部"],["on","已启用"],["fav","收藏"],["recent","最近"]];
     for(const [id,text] of filters){
@@ -373,6 +390,7 @@
       }
       if(combos.children.length)combos.append(button("＋ 存组合","rkNew",()=>saveSet()));
       combos.scrollLeft=x;
+      requestAnimationFrame(updateEdges);
     }
     function card(name) {
       const root=element("div","rkCard");

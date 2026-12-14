@@ -1360,10 +1360,35 @@
   }
 
   // Both editors grow to their content. Only the enclosing surface scrolls.
+  // Fold only the generated first paragraph. State always holds the complete prompt.
+  let showTagLine=false, foldedLine="";
+  function writeVisiblePrefix(text){
+    state.prefix=foldedLine ? foldedLine+(text?"\n"+text:"") : text;
+  }
+  function toggleTagLine(expand){
+    showTagLine=expand;
+    hideAutocomplete();
+    fitPromptFields();
+    paint();
+  }
   function fitPromptFields(){
-    const area=$("prefixArea"),input=$("prefixEditor");
-    area.hidden=activeTab!=="pos";
-    if(!area.hidden&&input.value!==state.prefix)input.value=state.prefix;
+    const area=$("prefixArea"),input=$("prefixEditor"),button=$("tagFold");
+    const text=state.prefix||"",end=text.indexOf("\n");
+    const first=end<0?text:text.slice(0,end);
+    const matches=first.match(tagPattern());
+    const tagLine=matches && !first.replace(tagPattern(),"").replace(/[\s,，]/g,"");
+    // Do not eat a new tag or move the caret while it is being typed.
+    const writing=document.activeElement===input && !foldedLine;
+    foldedLine=tagLine&&!showTagLine&&!writing ? first : "";
+    const visible=foldedLine ? (end<0?"":text.slice(end+1)) : text;
+    button.hidden=activeTab!=="pos"||!tagLine;
+    button.setAttribute("aria-expanded",String(!foldedLine));
+    button.textContent="LoRA 标签 "+(matches?.length||0);
+    button.title=foldedLine?"展开编辑 LoRA 标签":"收起 LoRA 标签";
+    area.hidden=activeTab!=="pos"||!!(foldedLine&&!visible&&document.activeElement!==input);
+    input.placeholder=foldedLine?"固定前缀":"固定前缀与 LoRA";
+    if(input.value!==visible)input.value=visible;
+
     if(CSS.supports("field-sizing","content"))return;
     const surface=$("promptScroll"),top=surface.scrollTop;
     if(!surface.clientWidth)return;
@@ -1375,7 +1400,11 @@
   }
   function bindPrefix(){
     const input=$("prefixEditor");
-    input.addEventListener("blur",commitPrefix);
+    $("tagFold").onclick=()=>{
+      toggleTagLine(!!foldedLine);
+      $("promptScroll").scrollTop=0;
+    };
+    input.addEventListener("blur",()=>{commitPrefix();fitPromptFields();paint();});
     input.addEventListener("wheel",e=>{
       if(!e.ctrlKey||!e.deltaY)return;
       e.preventDefault();adjustWeightInEditor(e.deltaY<0 ? .1 : -.1,false,input);hideAutocomplete();
@@ -2378,6 +2407,7 @@
     $("findNext").onclick=()=>{
       const fields=activeTab==="pos"?[$("prefixEditor"),ed]:[ed];
       const t=q.value.toLowerCase();if(!t)return;
+      if(activeTab==="pos"&&foldedLine.toLowerCase().includes(t))toggleTagLine(true);
       const start=lastMatch?.query===t&&fields.includes(lastMatch.field)?fields.indexOf(lastMatch.field):0;
       for(let step=0;step<=fields.length;step++){
         const field=fields[(start+step)%fields.length];
@@ -2499,7 +2529,7 @@
     ed.addEventListener("paste",hideAutocomplete);
     ed.addEventListener("input",e=>{
       if(e.isComposing||ed.classList.contains("composing")){
-        if(ed===$("prefixEditor"))state.prefix=ed.value;
+        if(ed===$("prefixEditor"))writeVisiblePrefix(ed.value);
         fitPromptFields();
         return;
       }
@@ -2723,7 +2753,7 @@
   }
 
   function saveEditorText(nextVal,ed=$("promptEditor")) {
-    if (ed===$("prefixEditor")) state.prefix = nextVal;
+    if (ed===$("prefixEditor")) writeVisiblePrefix(nextVal);
     else if (activeTab === "pos") state.posPrompt = nextVal;
     else state.negPrompt = nextVal;
     saveState();

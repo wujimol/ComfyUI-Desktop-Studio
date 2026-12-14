@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
   <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.3" />
   <link rel="stylesheet" href="/studio/assets/kj.css?v=3.7.0" />
-  <link rel="stylesheet" href="/studio/assets/rack.css?v=3.8.0" />
+  <link rel="stylesheet" href="/studio/assets/rack.css?v=3.8.1" />
 </head>
 <body>
   <div id="studioApp">
@@ -27,15 +27,18 @@
         </div>
       </header>
 
+      <div class="studioTools">
+      <div class="toolRow">
       <div class="moss-bar hidden" id="mossBar" role="group" aria-label="MOSS 模型与加速">
         <div id="mossModels" role="group" aria-label="切换底模"></div>
         <select id="mossSpeed" aria-label="加速方案"></select>
       </div>
 
       <!-- Positive / Negative Segmented Tabs -->
+      <div class="promptTools">
       <div class="prompt-tabs"><span class="glide"></span>
-        <button class="prompt-tab tab-pos active" id="tabPos" type="button">正面提示词</button>
-        <button class="prompt-tab tab-neg" id="tabNeg" type="button">负面提示词</button>
+        <button class="prompt-tab tab-pos active" id="tabPos" type="button" title="正面提示词" aria-label="正面提示词">正面</button>
+        <button class="prompt-tab tab-neg" id="tabNeg" type="button" title="负面提示词" aria-label="负面提示词">负面</button>
       </div>
 
       <div class="editor-bar">
@@ -43,12 +46,15 @@
         <button id="recall" title="提示词历史" data-icon="clock">最近</button>
         <button type="button" id="kjOpen" aria-haspopup="dialog" aria-controls="kjPanel" title="词权重、区域构图、参考调色"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3 2.3 6.7L19 12l-6.7 2.3L10 21l-2.3-6.7L1 12l6.7-2.3zM19 2v6m-3-3h6"/></svg>画面工具</button>
         <button id="findOpen" title="搜索提示词 Ctrl + F" data-icon="search"></button>
-        <span id="editorStatus"></span>
+      </div>
+      </div>
+      </div>
       </div>
       <div id="searchBox" class="strip hidden"><input id="findText" placeholder="搜索当前提示词" /><button id="findNext">下一处</button><button id="findClose" data-icon="close" title="关闭搜索"></button></div>
       <div id="rackBar" role="group" aria-label="画风快捷栏" hidden></div>
       <div class="prompt-card" id="promptCard">
         <div class="prompt-toolbar">
+          <button id="tagFold" type="button" aria-expanded="false" aria-controls="prefixArea" hidden>LoRA 标签</button>
           <span class="prompt-hint" id="promptHint" title="Ctrl+Enter 生图 · Shift+Enter 换行 · Ctrl+↑↓ 调权重 · Ctrl+Shift+↓ 设为 −1">Ctrl+↑↓ 调权重</span>
           <div class="prompt-actions">
             <label class="inline-chk" title="开启后按 Enter 直接生成，Shift+Enter 换行；补全框展开时 Enter 仅用于选词">
@@ -70,6 +76,7 @@
         </div>
         <div class="ac-popup hidden" id="acPopup"></div>
         <div class="prompt-footer">
+          <span id="editorStatus"></span>
           <div class="tok-track"><div class="tok-fill" id="tokFill"></div></div>
           <span class="tok-count" id="tokCount">~0 / 512 tok</span>
         </div>
@@ -500,8 +507,8 @@
     </div>
   </dialog>
   <dialog id="rackEdit" aria-label="管理画风"></dialog>
-  <script src="/studio/assets/rack.js?v=3.8.0"></script>
+  <script src="/studio/assets/rack.js?v=3.8.1"></script>
   <script src="/studio/assets/kj.js?v=3.7.0"></script>
-  <script src="/studio/assets/app.js?v=3.8.0"></script>
+  <script src="/studio/assets/app.js?v=3.8.1"></script>
 </body>
 </html>
