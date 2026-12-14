@@ -309,24 +309,50 @@
     const undoBtn=icon("undo","撤销上一次画风调整",undo);
     const browse=icon("add","打开画风库",openLibrary,"rkBrowse");
     const line=element("div","rkBarLine");
-    const scrollLeft=button("‹","rkScroll",()=>moveStrip(-1),"查看左侧画风");
-    const scrollRight=button("›","rkScroll",()=>moveStrip(1),"查看右侧画风");
-    scrollLeft.hidden=scrollRight.hidden=true;
-    line.append(setButton,scrollLeft,strip,scrollRight,browse,powerBtn,undoBtn);
+    const expandKey="studio.desktop.rackExpanded";
+    let expanded=false;
+    try { expanded=localStorage.getItem(expandKey)==="1"; } catch {}
+    strip.id="rackChips";
+    const fold=button("展开","rkFold",()=>{
+      expanded=!expanded;
+      try { localStorage.setItem(expandKey,expanded?"1":"0"); } catch {}
+      strip.scrollTop=0;
+      layoutStrip();
+    });
+    fold.hidden=true;
+    fold.setAttribute("aria-controls",strip.id);
+    line.append(setButton,strip,fold,browse,powerBtn,undoBtn);
     bar.append(line);
-    function moveStrip(dir) {
-      strip.scrollBy({left:dir*Math.max(90,strip.clientWidth-48),
-        behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
-    }
-    function updateEdges(){
+    function layoutStrip(){
       if(!strip.clientWidth)return;
-      const rest=strip.scrollWidth-strip.clientWidth;
-      scrollLeft.hidden=scrollRight.hidden=rest<=1;
-      scrollLeft.disabled=strip.scrollLeft<=1;
-      scrollRight.disabled=strip.scrollLeft>=rest-1;
+      const items=Array.from(strip.children);
+      const gap=parseFloat(getComputedStyle(strip).columnGap)||0;
+      // Include the toggle's space to avoid a second row solely for the toggle.
+      const free=strip.getBoundingClientRect().width+(fold.hidden?0:
+        fold.getBoundingClientRect().width+(parseFloat(getComputedStyle(line).columnGap)||0));
+      const needed=items.reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)
+        +Math.max(0,items.length-1)*gap;
+      fold.hidden=items.length<2||needed<=free+.01;
+      const open=expanded&&!fold.hidden;
+      line.classList.toggle("rkExpanded",open);
+      fold.setAttribute("aria-expanded",String(open));
+      // Keep controls outside the visible row out of keyboard navigation.
+      const top=strip.getBoundingClientRect().top;
+      const hidden=items.map(item=>!open&&!fold.hidden&&item.getBoundingClientRect().top>top+2);
+      items.forEach((item,i)=>{item.inert=hidden[i];});
+      const more=hidden.filter(Boolean).length;
+      fold.textContent=open?"收起":"展开 +"+more;
+      fold.title=open?"收起画风快捷栏":"展开其余 "+more+" 个画风";
+      fold.setAttribute("aria-label",fold.title);
     }
-    new ResizeObserver(updateEdges).observe(strip);
-    strip.addEventListener("scroll",updateEdges,{passive:true});
+    let layoutFrame;
+    function scheduleLayout(){
+      cancelAnimationFrame(layoutFrame);
+      layoutFrame=requestAnimationFrame(layoutStrip);
+    }
+    new ResizeObserver(scheduleLayout).observe(line);
+    document.fonts?.ready.then(scheduleLayout);
+
 
     function actions(host) {
       const all=icon("power","全部暂时关闭",power,"rkPower");
@@ -390,7 +416,7 @@
       }
       if(combos.children.length)combos.append(button("＋ 存组合","rkNew",()=>saveSet()));
       combos.scrollLeft=x;
-      requestAnimationFrame(updateEdges);
+      scheduleLayout();
     }
     function card(name) {
       const root=element("div","rkCard");
