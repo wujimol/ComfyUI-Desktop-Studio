@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
   <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.3" />
   <link rel="stylesheet" href="/studio/assets/kj.css?v=3.7.0" />
+  <link rel="stylesheet" href="/studio/assets/rack.css?v=3.8.0" />
 </head>
 <body>
   <div id="studioApp">
@@ -45,6 +46,7 @@
         <span id="editorStatus"></span>
       </div>
       <div id="searchBox" class="strip hidden"><input id="findText" placeholder="搜索当前提示词" /><button id="findNext">下一处</button><button id="findClose" data-icon="close" title="关闭搜索"></button></div>
+      <div id="rackBar" role="group" aria-label="画风快捷栏" hidden></div>
       <div class="prompt-card" id="promptCard">
         <div class="prompt-toolbar">
           <span class="prompt-hint" id="promptHint" title="Ctrl+Enter 生图 · Shift+Enter 换行 · Ctrl+↑↓ 调权重 · Ctrl+Shift+↓ 设为 −1">Ctrl+↑↓ 调权重</span>
@@ -90,10 +92,7 @@
               </div>
             </div>
             <div class="card-body" id="secBody-lora">
-              <div class="lora-add-row">
-                <select id="loraPicker" title="选择要挂载的 LoRA"></select>
-                <button class="chip-btn primary-chip" id="btnAddLora" type="button">＋ 添加</button>
-              </div>
+              <div id="rackLibrary" aria-label="画风管理库"></div>
               <div id="loraList" class="lora-list"></div>
               <div id="loraPromptHint" class="lora-prompt-hint hidden"></div>
             </div>
@@ -500,7 +499,9 @@
       </section>
     </div>
   </dialog>
+  <dialog id="rackEdit" aria-label="管理画风"></dialog>
+  <script src="/studio/assets/rack.js?v=3.8.0"></script>
   <script src="/studio/assets/kj.js?v=3.7.0"></script>
-  <script src="/studio/assets/app.js?v=3.7.0"></script>
+  <script src="/studio/assets/app.js?v=3.8.0"></script>
 </body>
 </html>

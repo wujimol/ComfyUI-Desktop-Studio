@@ -261,7 +261,7 @@
     }};
     $("paneResizer").title="拖动调整宽度 · 双击恢复默认";
     document.addEventListener("pointerdown",e=>{
-      if(state.activePanel && !sheet.open && !$("paramsDrawer").contains(e.target) && !$("genRow")?.contains(e.target)){
+      if(state.activePanel && !sheet.open && !$("rackEdit").open && !$("paramsDrawer").contains(e.target) && !$("genRow")?.contains(e.target)){
         state.activePanel="";syncDockUI();saveState();
       }
       const b=e.target.closest("button");
@@ -1109,28 +1109,11 @@
   }
 
   function renderLoras() {
-    const picker = $("loraPicker");
-    const allLoras = bootstrap?.loras || [];
-    const prevPick = picker.value;
-    picker.innerHTML = "";
-    if (!allLoras.length) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "(暂无可用 LoRA)";
-      picker.appendChild(opt);
-    } else {
-      allLoras.forEach((full) => {
-        const opt = document.createElement("option");
-        opt.value = full;
-        opt.textContent = shortLoraName(full);
-        picker.appendChild(opt);
-      });
-      if (prevPick && allLoras.includes(prevPick)) picker.value = prevPick;
-    }
-
+    styleRack.sync();
     const listEl = $("loraList");
     listEl.innerHTML = "";
     state.loras.forEach((item, idx) => {
+      if(!tagSpeed(item.name))return;
       const row = document.createElement("div");
       row.className = "lora-item" + (item.enabled === false ? " disabled" : "");
 
@@ -1313,7 +1296,7 @@
   }
 
   function updateParamsSummary() {
-    const enabledLoras = (state.loras || []).filter(x=>x.enabled!==false);
+    const enabledLoras = (state.loras || []).filter(x=>x.enabled!==false&&!tagSpeed(x.name));
     const loraMap = new Map();
     enabledLoras.forEach((x) => loraMap.set(x.name, x));
     const activeLoraCount = loraMap.size;
@@ -1714,6 +1697,46 @@
       .trim();
     return { cleaned, found, missing, ignored };
   }
+
+  // Replace style tags in one pass, preserving accelerator tags, unknown files and prose.
+  function applyStyleRows(rows) {
+    const field="prefix", linked=true;
+    const kept=new Map();
+    const plain=collectLoraParagraph(state[field],kept);
+    state["suffix"]=collectLoraParagraph(state["suffix"],kept);
+    state.posPrompt=collectLoraParagraph(state.posPrompt,kept);
+    const raw=new Map(kept);
+    for(const [name,tag] of kept){
+      const resolved=resolveLoraName(name);
+      if(resolved && !tagSpeed(resolved))kept.delete(name);
+    }
+    const next=rows.map(row=>{
+      const item={...row,tagLinked:linked&&row.enabled,tagField:field};
+      if(row.enabled) {
+        const previous=raw.get(row.name)?.match(/^<lora:([^:>]+)/i)?.[1];
+        kept.set(row.name,tagText(item,previous));
+      }
+      return item;
+    });
+    const paragraph=[...kept.values()].join(", ");
+    state[field]=paragraph?paragraph+(plain?"\n"+plain:""):plain;
+    const accelerators=state.loras.filter(r=>tagSpeed(r.name));
+    state.loras=[...accelerators,...next];
+    saveState();
+    redrawTags();
+    renderLoras();
+  }
+
+  const styleRack=window.createStyleRack({
+    mobile:false,
+    read:()=>state.loras.filter(r=>r.name&&!tagSpeed(r.name)),
+    catalog:()=> (bootstrap?.loras||[]).filter(name=>!tagSpeed(name) &&
+      (modelFamily()? /moss/i.test(name)||!/anima|hgk|snapref/i.test(name) : !/moss/i.test(name))),
+    scope:()=>modelFamily()?"moss":state.mode==="ckpt"?"checkpoint":/anima/i.test(state.unet)?"anima":"other",
+    short:shortLoraName,
+    openLibrary:()=>{state.activePanel="lora";syncDockUI();saveState();},
+    apply:applyStyleRows,notify:showToast,
+  });
 
   const kj = window.createStudioTools({
     state:()=>state, caps:()=>bootstrap?.kj, storageId:"StudioMossRefWeight",
@@ -3002,30 +3025,6 @@
       });
     }
 
-    /* LoRA Module Controls */
-    $("btnAddLora").onclick = () => {
-      const name = $("loraPicker").value;
-      if (!name) return showToast("当前没有可用的 LoRA 模型");
-      if(handleAccelerator(name,true))return;
-      const existing = state.loras.find((x) => x.name === name);
-      if (existing) {
-        existing.enabled = true;
-        if(existing.strength===0)existing.strength=1;
-        writeTag(existing);
-        saveState();
-        renderLoras();
-        return showToast("该 LoRA 已在列表中，已为你启用");
-      }
-      const added={name,strength:1,enabled:true};
-      state.loras.push(added);
-      writeTag(added);
-      state.activePanel = "lora";
-      saveState();
-      renderLoras();
-      syncDockUI();
-      showToast("已添加 LoRA: " + shortLoraName(name));
-    };
-
     /* SnapRef Reference Controls */
     document.querySelectorAll(".card-header .ios-switch").forEach((sw) => {
       sw.onclick = (e) => e.stopPropagation();
@@ -3322,7 +3321,7 @@
     $("btnRefreshHistory").onclick = () => refreshRecent(false);
 
     window.addEventListener("keydown", (e) => {
-      if(sheet.open||$("kjPanel").open)return;
+      if(sheet.open||$("kjPanel").open||$("rackEdit").open)return;
       if(e.key==="Escape")originalRequest++;
       if (document.activeElement && ["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement.tagName)) return;
       if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==="c"
