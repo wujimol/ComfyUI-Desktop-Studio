@@ -6,10 +6,10 @@
   <title>画室 3.0 · Desktop Studio · ComfyUI</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2313152C'/%3E%3Crect x='2' y='2' width='60' height='60' rx='13' fill='none' stroke='%23F5F3C2' stroke-opacity='0.55' stroke-width='2.5'/%3E%3Cpath d='M32 12 C34.5 24 40 29.5 52 32 C40 34.5 34.5 40 32 52 C29.5 40 24 34.5 12 32 C24 29.5 29.5 24 32 12 Z' fill='%23F5F3C2'/%3E%3Ccircle cx='47' cy='17' r='3.2' fill='%23F5F3C2' fill-opacity='0.8'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
-  <link rel="stylesheet" href="/studio/assets/silk.css?v=3.3.3" />
+  <link rel="stylesheet" href="/studio/assets/silk.css?v=4.1.0" />
   <link rel="stylesheet" href="/studio/assets/kj.css?v=3.7.0" />
-  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.0.0" />
-  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.0.0" />
+  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.1.0" />
+  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.1.0" />
 </head>
 <body>
   <div id="studioApp">
@@ -168,18 +168,25 @@
             </div>
             <div class="card-body" id="secBody-res">
               <div class="preset-grid" id="resPresets">
-                <button class="preset-btn" data-w="832" data-h="1216" type="button">竖图 832×1216</button>
-                <button class="preset-btn" data-w="1024" data-h="1024" type="button">方图 1024×1024</button>
-                <button class="preset-btn" data-w="1216" data-h="832" type="button">横图 1216×832</button>
-                <button class="preset-btn" data-w="896" data-h="1152" type="button">3:4 896×1152</button>
-                <button class="preset-btn" data-w="768" data-h="1344" type="button">壁纸 768×1344</button>
+                <button class="preset-btn" data-w="832" data-h="1024" type="button"><i aria-hidden="true" style="width:15px;height:18px"></i><span>竖幅<b>832 × 1024</b></span></button>
+                <button class="preset-btn" data-w="1024" data-h="832" type="button"><i aria-hidden="true" style="width:18px;height:15px"></i><span>横幅<b>1024 × 832</b></span></button>
+                <button class="preset-btn" data-w="1024" data-h="1024" type="button"><i aria-hidden="true" style="width:18px;height:18px"></i><span>方形<b>1024 × 1024</b></span></button>
+                <button class="preset-btn" data-w="1024" data-h="1536" type="button"><i aria-hidden="true" style="width:12px;height:18px"></i><span>高清竖幅<b>1024 × 1536</b></span></button>
+                <button class="preset-btn" data-w="1536" data-h="1024" type="button"><i aria-hidden="true" style="width:18px;height:12px"></i><span>高清横幅<b>1536 × 1024</b></span></button>
+                <button class="preset-btn" data-w="768" data-h="1344" type="button"><i aria-hidden="true" style="width:10px;height:18px"></i><span>壁纸<b>768 × 1344</b></span></button>
+                <button class="preset-btn" data-w="1920" data-h="1080" type="button"><i aria-hidden="true" style="width:18px;height:10px"></i><span>1080p 横<b>1920 × 1080</b></span></button>
+                <button class="preset-btn" data-w="1080" data-h="1920" type="button"><i aria-hidden="true" style="width:10px;height:18px"></i><span>1080p 竖<b>1080 × 1920</b></span></button>
+                <button class="preset-btn" data-w="896" data-h="1152" type="button"><i aria-hidden="true" style="width:14px;height:18px"></i><span>人像<b>896 × 1152</b></span></button>
+                <button class="preset-btn" data-w="832" data-h="1216" type="button"><i aria-hidden="true" style="width:12px;height:18px"></i><span>标准竖幅<b>832 × 1216</b></span></button>
+                <button class="preset-btn" data-w="1216" data-h="832" type="button"><i aria-hidden="true" style="width:18px;height:12px"></i><span>标准横幅<b>1216 × 832</b></span></button>
+                <button class="preset-btn" data-w="1152" data-h="896" type="button"><i aria-hidden="true" style="width:18px;height:14px"></i><span>风景<b>1152 × 896</b></span></button>
               </div>
               <div class="res-dim-row mt8">
                 <div class="res-dim-field">
                   <span class="res-dim-tag">W</span>
                   <div class="num-stepper compact-dim">
                     <button type="button" class="step-btn" id="widthMinus" aria-label="减宽">−</button>
-                    <input type="number" id="widthInput" step="64" min="256" max="2048" value="832" />
+                    <input type="number" id="widthInput" step="8" min="256" max="2048" value="832" />
                     <button type="button" class="step-btn" id="widthPlus" aria-label="加宽">＋</button>
                   </div>
                 </div>
@@ -188,7 +195,7 @@
                   <span class="res-dim-tag">H</span>
                   <div class="num-stepper compact-dim">
                     <button type="button" class="step-btn" id="heightMinus" aria-label="减高">−</button>
-                    <input type="number" id="heightInput" step="64" min="256" max="2048" value="1216" />
+                    <input type="number" id="heightInput" step="8" min="256" max="2048" value="1216" />
                     <button type="button" class="step-btn" id="heightPlus" aria-label="加高">＋</button>
                   </div>
                 </div>
@@ -348,15 +355,12 @@
         </nav>
       </div>
 
-      <!-- Queue and submit controls -->
       <div class="gen-row" id="genRow">
-        <button id="queueBtn" title="生成队列" data-icon="list"><span id="waiting">0</span></button>
         <button class="btn-generate" id="btnGenerate" type="button">
           <span id="genIcon" data-icon="spark"></span>
-          <span id="genLabel">生成</span>
+          <span id="genLabel" aria-live="polite">生成</span>
         </button>
-        <button id="repeatBtn" title="连续生成" data-icon="layers">×1</button>
-        <button id="stopBtn" disabled title="只取消当前任务，保留后续队列" aria-label="取消当前任务" data-icon="stop"></button>
+        <button id="stopBtn" disabled title="取消当前生成" aria-label="取消当前生成" data-icon="stop"></button>
         <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成" data-icon="paste"></button>
       </div>
     </aside>
@@ -372,17 +376,9 @@
         <div class="stage-info" id="stageInfo">准备就绪</div>
         <div class="stage-tools">
           <button id="copyImage" title="仅复制原尺寸图片，去除生成信息 · Ctrl+C" data-icon="copy" disabled>复制图片</button>
+          <button id="moreImage" type="button" title="图片操作" aria-haspopup="dialog" data-icon="more"></button>
           <button id="focus" title="专注看图 · Tab" data-icon="focus"></button>
         </div>
-      </div>
-      <div class="stage-tools floating">
-          <button class="tool-btn" id="btnPrevImg" type="button" title="上一张 (←)">◀</button>
-          <button class="tool-btn" id="btnNextImg" type="button" title="下一张 (→)">▶</button>
-          <button class="tool-btn" id="btnStarCur" type="button" title="收藏/取消收藏">☆</button>
-          <button class="tool-btn" id="btnSaveImg" type="button" title="下载原图，保留生成参数">⬇ 保存</button>
-          <button class="tool-btn" id="btnFullscreen" type="button" title="全屏查看">⛶</button>
-          <button id="reuse" title="复用图片参数与种子，拖入图片则使用随机种子" data-icon="reuse"></button>
-          <button id="moreImage" title="更多图片操作" aria-label="更多图片操作" aria-haspopup="dialog" data-icon="more"></button>
       </div>
       <div id="imageNote"></div><button class="hidden" id="fresh"></button>
       <div class="stage-canvas" id="stageCanvas">
@@ -510,8 +506,9 @@
     </div>
   </dialog>
   <dialog id="rackEdit" aria-label="管理 LoRA"></dialog>
-  <script src="/studio/assets/rack.js?v=4.0.0"></script>
-  <script src="/studio/assets/kj.js?v=4.0.0"></script>
-  <script src="/studio/assets/app.js?v=4.0.0"></script>
+  <script src="/studio/assets/tag-ranking.js?v=4.1.0"></script>
+  <script src="/studio/assets/rack.js?v=4.1.0"></script>
+  <script src="/studio/assets/kj.js?v=4.1.0"></script>
+  <script src="/studio/assets/app.js?v=4.1.0"></script>
 </body>
 </html>

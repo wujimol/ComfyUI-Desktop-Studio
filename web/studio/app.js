@@ -33,14 +33,15 @@
   ].map((x) => ({ ...x, lower: (x.tag + " " + x.label).toLowerCase() }));
 
   // Keep the socket identity of an in-flight job across a page reload.
-  const queueKey="studio3.jobs"+profileSuffix;
+  const jobKey="studio4.active"+profileSuffix;
+  const legacyJobs="studio3.jobs"+profileSuffix;
   let clientId="cds-"+(crypto.randomUUID?.()||Math.random().toString(36).slice(2));
   try {
-    const saved=JSON.parse(sessionStorage.getItem(queueKey)||"null");
+    const saved=JSON.parse(sessionStorage.getItem(jobKey)||sessionStorage.getItem(legacyJobs)||"null");
     if(saved?.current?.id && saved.current.clientId)clientId=saved.current.clientId;
   } catch {}
   let bootstrap = null;
-  let acEntries = FALLBACK_TAGS;
+  const acEntries=FALLBACK_TAGS.map(t=>StudioMatch.entry({...t,zh:t.label.match(/\[([^\]]+)\]/)?.[1]||""}));
   let acMatches = [];
   let acActiveIdx = 0;
   let recentImages = [];
@@ -259,7 +260,7 @@
     $("genRow").addEventListener("click",event=>showPress(event.target.closest("button")),true);
     $("btnLockSeed").replaceChildren();
     document.querySelectorAll("[data-icon]").forEach(n=>icon(n,n.dataset.icon));
-    for(const [id,key] of Object.entries({btnPrevImg:"left",btnNextImg:"right",btnSaveImg:"download",btnFullscreen:"zoom",btnRefreshHistory:"reuse",btnFilterFav:"star",btnStarCur:"star"})) {
+    for(const [id,key] of Object.entries({btnRefreshHistory:"reuse",btnFilterFav:"star"})) {
       $(id).replaceChildren();icon($(id),key);
     }
     for(const [id,glyph] of Object.entries({lora:"layers",res:"frame",sampler:"sample",model:"model",snapref:"copy"})){
@@ -554,7 +555,6 @@
     }
     $("stageInfo").textContent=(idx+1)+" / "+list.length+"    ·    "+(styles(item).join(" + ")||item.filename);
     $("stageInfo").title=item.filename;
-    markStar($("btnStarCur"),favSet.has(selectedKey));
     const url=frameUrl(item,state.original);
     if(renderedMainUrl===url)return;
     renderedMainUrl=url;
@@ -606,7 +606,9 @@
     }
   }
   function imageMenu(item){
-    panel("图片操作").append(el("small",item.filename),action("复用生成参数",()=>{sheet.close();importStudioHistoryItem(item);}),
+    panel("图片操作").append(el("small",item.filename),
+      action(favSet.has(imgKey(item))?"取消收藏":"收藏图片",()=>{sheet.close();toggleFavorite(item);}),
+      action("复用生成参数",()=>{sheet.close();importStudioHistoryItem(item);}),
       action("复制正面提示词",async()=>{
         sheet.close();
         try{
@@ -653,7 +655,7 @@
     requestAnimationFrame(()=>requestAnimationFrame(()=>incoming.style.removeProperty("transition")));
   }
   function bindMainImage(img){
-    img.onclick = () => $("btnFullscreen").click();
+    img.onclick = () => openOriginal(displayedItem());
     img.draggable = true;
     img.ondragstart = (ev) => {
       const list = visibleImages();
@@ -675,9 +677,7 @@
     };
   }
   function bindGallery(){
-    $("btnFullscreen").onclick=()=>openOriginal(currentItem());
     $("focus").onclick=()=>{$("studioApp").classList.toggle("focus");};
-    $("reuse").onclick=()=>{if(currentItem())importStudioHistoryItem(currentItem());};
     $("copyImage").onclick=$("btnLbCopy").onclick=()=>copyPixels(displayedItem());
     $("moreImage").onclick=()=>{const item=displayedItem();if(item)imageMenu(item);};
     $("fresh").onclick=()=>{
@@ -697,7 +697,7 @@
       time.value=hours;
       panel("筛选图库").append(field("LoRA",style),field("生成时间",time),
         check("点击图片进行多选",selecting,v=>{selecting=v;selectionUI();}),
-        el("small","按住 Ctrl 点击多选，主图下方的「•••」可复用参数。"),
+        el("small","按住 Ctrl 点击多选，主图右上角的「•••」可复用参数。"),
         action("应用",()=>{styleFilter=style.value;hours=+time.value;sheet.close();currentIndex=0;selectionUI();renderViewerAndHistory();},"primary"));
     };
     $("unselect").onclick=()=>{chosen.clear();selecting=false;selectionUI();renderViewerAndHistory();};
@@ -705,11 +705,6 @@
       for(const item of recentImages.filter(im=>chosen.has(imgKey(im)))){
         download(imageUrl(item),item.filename);await new Promise(resolve=>setTimeout(resolve,340));
       }
-    };
-    let quietTimer;
-    $("centerPane").onpointermove=()=>{
-      $("centerPane").classList.remove("quiet");clearTimeout(quietTimer);
-      quietTimer=setTimeout(()=>{if(!document.querySelector(".floating:hover"))$("centerPane").classList.add("quiet");},1800);
     };
     bindOriginalImage($("lightboxImg"));
     $("lightbox").addEventListener("wheel",e=>{
@@ -1478,6 +1473,7 @@
     document.querySelectorAll("#resPresets .preset-btn").forEach((b) => {
       const m = Number(b.dataset.w) === Number(state.width) && Number(b.dataset.h) === Number(state.height);
       b.classList.toggle("active", m);
+      b.setAttribute("aria-pressed",String(m));
     });
 
     $("stepsRange").value = String(state.steps);
@@ -1804,9 +1800,9 @@
     imageUrl,
   });
 
-  function buildPromptGraph(single=false) {
+  function buildPromptGraph() {
     const seedVal =
-      !single && lockSeed && state.seed !== "" && !isNaN(Number(state.seed))
+      lockSeed && state.seed !== "" && !isNaN(Number(state.seed))
         ? Number(state.seed)
         : Math.floor(Math.random() * 2 ** 32);
 
@@ -1967,13 +1963,17 @@
     graph[posId] = { class_type: "CLIPTextEncode", inputs: { text: posClean, clip: loraClipRef } };
     const negId = alloc();
     graph[negId] = { class_type: "CLIPTextEncode", inputs: { text: cleanTags(state.negPrompt), clip: loraClipRef } };
+    // MOSS uses a 16-pixel latent grid. Align upwards, then remove only
+    // the padding after decode to keep the requested 1080p dimensions.
+    const width=Number(state.width)||832, height=Number(state.height)||1216;
+    const unit=isMoss?16:8;
+    const paddedWidth=Math.ceil(width/unit)*unit, paddedHeight=Math.ceil(height/unit)*unit;
     const latentId = alloc();
     graph[latentId] = {
       class_type: isMoss ? "EmptyFlux2LatentImage" : "EmptyLatentImage",
       inputs: {
-        width: Number(state.width) || 832,
-        height: Number(state.height) || 1216,
-        batch_size: single?1:Number(state.batch) || 1,
+        width:paddedWidth, height:paddedHeight,
+        batch_size:Number(state.batch)||1,
       },
     };
 
@@ -1998,8 +1998,15 @@
 
     const decodeId = alloc();
     graph[decodeId] = { class_type: "VAEDecode", inputs: { samples: sampleOutRef, vae: vaeRef } };
+    let image=[decodeId,0];
+    if(paddedWidth!==width||paddedHeight!==height){
+      const crop=alloc();
+      graph[crop]={class_type:"ImageCrop",inputs:{image,width,height,
+        x:Math.floor((paddedWidth-width)/2),y:Math.floor((paddedHeight-height)/2)}};
+      image=[crop,0];
+    }
     const saveId = alloc();
-    graph[saveId] = { class_type: "SaveImage", inputs: { filename_prefix: "DesktopStudio", images: [decodeId, 0] } };
+    graph[saveId] = { class_type: "SaveImage", inputs: { filename_prefix: "DesktopStudio", images: image } };
     return kj.apply(graph);
   }
 
@@ -2027,6 +2034,8 @@
     const waiting=rank<2 && hudPercent===null;
     const title=sampling?"采样生成中 "+value+"/"+total:(label||"处理中");
     $("hudStage").textContent=title;
+    $("genLabel").textContent=current?.stopping?"正在取消":sampling?"生成中 "+value+" / "+total:
+      rank===2?"正在解码":rank>=3?"正在保存":"生成中";
     updateMetric();
     const fill=$("hudFill");
     fill.classList.toggle("indeterminate",waiting);
@@ -2037,7 +2046,13 @@
   function setGeneratingUI(running){
     hudPhase=0;hudStep=0;hudPercent=null;lastStepAt=0;
     isGenerating=running;
-    $("btnGenerate").classList.toggle("running",running);
+    const button=$("btnGenerate");
+    button.classList.toggle("running",running);
+    button.setAttribute("aria-busy",String(running));
+    button.disabled=running;
+    button.title=running?"正在生成，完成后可再次提交":"生成图片";
+    $("btnPasteGen").disabled=running;
+    $("genLabel").textContent=running?"生成中":"生成";
     $("btnGenerate").style.setProperty("--progress",0);
     $("progressHud").classList.toggle("hidden", !running);
     if (!running) {
@@ -2046,8 +2061,8 @@
     }
   }
 
-  // Each tab owns a serialized queue, including a snapshot of each graph.
-  let current=null,pending=[],failed=[],count=1,avg=0,speaker;
+  // Keep just the submitted job so a reload can reattach without resubmitting.
+  let current=null,avg=0,speaker;
   function ring(){
     try {
       speaker ||= new AudioContext();
@@ -2057,56 +2072,18 @@
       o.connect(g).connect(speaker.destination);o.start();o.stop(t+.33);
     } catch {}
   }
-  function syncQueue(){
-    try{sessionStorage.setItem(queueKey,JSON.stringify({current,pending,failed,avg}));}
-    catch{showToast("浏览器空间不足，刷新可能丢失等待任务");}
-    $("waiting").textContent=String(pending.length);
-    $("queueBtn").classList.toggle("active",!!failed.length);
-    $("queueBtn").title=failed.length?"有未完成任务 · 点击查看":"生成队列";
-    $("stopBtn").disabled=!current?.id||current.stopping;
-    $("btnGenerate").title=current?"点击将新任务加入队列":"生成图片";
-    if(sheet.open&&sheet.dataset.view==="queue")openQueue();
+  function saveJob(){
+    try{
+      sessionStorage.setItem(jobKey,JSON.stringify({current:current?.id?current:null,avg}));
+      sessionStorage.removeItem(legacyJobs);
+    }catch{showToast("浏览器未保存任务，刷新后可能无法恢复进度");}
+    $("stopBtn").disabled=!current?.id||!!current.stopping;
+    if(current?.stopping)$("genLabel").textContent="正在取消";
   }
-  function openQueue(){
-    const scroll=sheet.scrollTop;
-    const box=panel("生成队列","queue");
-    if(pending.length)box.append(row(action("清空等待",()=>{pending=[];syncQueue();},"danger")));
-    box.append(el("small","取消或失败后自动继续下一项。刷新可恢复，关闭标签页会丢失等待任务。"));
-    function jobLine(job,label,buttons){
-      const line=el("div",label+" · "+job.label,"job");
-      if(job.err)line.append(el("div",job.err));
-      line.append(row(...buttons));box.append(line);
-    }
-    if(current)jobLine(current,current.stopping?"停止中":"已提交",[]);
-    pending.forEach((j,i)=>{
-      const move=d=>{pending.splice(i,1);pending.splice(i+d,0,j);syncQueue();};
-      const a=[];
-      if(i)a.push(action("上移",()=>move(-1)));
-      if(i<pending.length-1)a.push(action("下移",()=>move(1)));
-      a.push(action("移除",()=>{pending.splice(i,1);syncQueue();}));
-      jobLine(j,"等待 "+(i+1),a);
-    });
-    failed.forEach((j,i)=>jobLine(j,"未完成",[action("重试",()=>{
-      failed.splice(i,1);pending.push({graph:j.graph,label:j.label});syncQueue();pump();
-    }),action("移除",()=>{failed.splice(i,1);syncQueue();})]));
-    if(!current&&!pending.length&&!failed.length)box.append(el("small","队列为空"));
-    sheet.scrollTop=scroll;
-  }
-  function bindQueue(){
-    $("queueBtn").onclick=openQueue;
-    $("repeatBtn").onclick=()=>{
-      const n=el("input");n.type="number";n.required=true;n.min=1;n.max=64;n.value=count;
-      const set=v=>{
-        if(!Number.isInteger(v)||v<1||v>64)return n.reportValidity();
-        count=v;$("repeatBtn").textContent="×"+count;icon($("repeatBtn"),"layers");sheet.close();
-      };
-      panel("下一次连续生成").append(el("small","连续生成时每张独立随机种子，忽略批量及锁种设置，提交后恢复 ×1。"),
-        row(...[1,4,8,16].map(v=>action(v+" 张",()=>set(v),count===v?"active":""))),
-        field("自定义张数 · 1–64",n),action("确定",()=>set(+n.value),"primary"));
-    };
+  function bindGeneration(){
     $("stopBtn").onclick=async()=>{
       const job=current;if(!job?.id||job.stopping)return;
-      job.stopping=true;syncQueue();
+      job.stopping=true;saveJob();
       try{
         const res=await fetch("/studio/api/status?prompt_id="+encodeURIComponent(job.id),{cache:"no-store"});
         if(!res.ok)throw Error();
@@ -2123,48 +2100,38 @@
         if(current===job)schedule(200);
       }catch{
         if(current!==job)return;
-        job.stopping=false;syncQueue();schedule(200);
+        job.stopping=false;saveJob();$("genLabel").textContent="生成中";schedule(200);
         showToast("无法确认取消，正在查询当前任务状态");
       }
     };
     try{
-      const saved=JSON.parse(sessionStorage.getItem(queueKey)||"null");
-      if(saved){
-        ({current,pending,failed,avg}=saved);
-        if(current&&!current.id){
-          current.err="提交结果未知，请先核对图库";failed.unshift(current);current=null;
-        }
-      }
-    }catch{current=null;pending=[];failed=[];}
-    syncQueue();
-    if(current)startTracking();else pump();
+      const saved=JSON.parse(sessionStorage.getItem(jobKey)||sessionStorage.getItem(legacyJobs)||"null");
+      avg=Number(saved?.avg)||0;
+      if(saved?.current?.id && saved.current.graph)current=saved.current;
+    }catch{current=null;}
+    saveJob();
+    if(current)startTracking();
   }
-  function triggerGenerate(){
+  async function triggerGenerate(){
+    if(current || isGenerating)return;
     if(!bootstrap)return showToast("模型列表仍在加载中");
     const issue=kj.problem();
     if(issue)return showToast(issue);
-    if(pending.length+count>100)return showToast("最多等待 100 个任务");
-    for(let i=0;i<count;i++){
-      const graph=buildPromptGraph(count>1);
-      const names=Object.values(graph).filter(n=>n.inputs.lora_name).map(n=>version(n.inputs.lora_name));
-      pending.push({graph,label:(names.join(" + ")||"底模")+" · "+state.width+"×"+state.height+" · "+state.posPrompt.slice(0,38)});
-    }
+    let graph;
+    try{graph=buildPromptGraph();}
+    catch(error){return showToast(error.message||"请检查生成参数");}
+    if(!graph)return;
     remember("studio3.pos",state.posPrompt);remember("studio3.neg",state.negPrompt);
-    count=1;$("repeatBtn").textContent="×1";icon($("repeatBtn"),"layers");
     if(state.chime && !speaker)try{speaker=new AudioContext();}catch{}
-    syncQueue();pump();
-  }
-  async function pump(){
-    if(current||!pending.length)return;
-    current=pending.shift();current.started=Date.now();current.clientId=clientId;
-    genStartTime=current.started;setGeneratingUI(true);syncQueue();
+    current={graph,started:Date.now(),clientId};
+    genStartTime=current.started;setGeneratingUI(true);saveJob();
     updateHud("正在提交");
     try{
       const response=await fetch("/prompt",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:current.graph,client_id:clientId})});
       const data=await response.json();
       if(!response.ok||!data.prompt_id)return finishGeneration([],data.error?.message||"请检查模型与参数");
       current.id=data.prompt_id;
-      syncQueue();startTracking();
+      saveJob();startTracking();
     }catch{finishGeneration([],"网络异常，请先核对是否已出图再重试");}
   }
   function startTracking(){
@@ -2210,7 +2177,7 @@
   }
   // A SaveImage event carries the finished file names before the history
   // endpoint is populated. Display immediately, but wait for actual success
-  // before advancing the queue. HTTP history still covers disconnects.
+  // before accepting another submission. HTTP history covers disconnects.
   const published=new WeakMap();
   function publishOutputs(job,images){
     if(!images.length || published.has(job))return;
@@ -2228,8 +2195,7 @@
     if(job.stopping&&!images.length){
       setStatus("online","已取消");showToast("已取消当前任务");
     }else if(err){
-      failed.unshift({...job,err});failed.length=Math.min(20,failed.length);
-      setStatus("error","任务未完成");showToast(pending.length?"本次任务未完成，继续下一项":"任务未完成，可在队列中查看或重试",4000);
+      setStatus("error","任务未完成");showToast(String(err).slice(0,170)||"任务未完成，请重试",4500);
     }else{
       avg=avg?avg*.7+secs*.3:secs;
       setStatus("online","完成 "+secs.toFixed(1)+"s");
@@ -2238,7 +2204,7 @@
       if(images.length)publishOutputs(job,images);
       else if(!published.has(job))refreshRecent(false,true);
     }
-    syncQueue();pump();
+    saveJob();
   }
 
   function connectWS() {
@@ -2312,7 +2278,7 @@
   function loadAutocomplete(){
     if(!bootstrap.has_autocomplete)return;
     try {
-      worker=new Worker("/studio/assets/tags.worker.js?v=3.0");
+      worker=new Worker("/studio/assets/tags.worker.js?v=4.1.0");
       worker.onerror=()=>{ready=false;hideAutocomplete();};
       worker.onmessage=({data:d})=>{
         if(d.ready){ready=true;paint();return;}
@@ -2687,6 +2653,16 @@
     acMatches = [];
   }
 
+  function usedTitles(){
+    const text=activeTab==="pos"?fullPrompt():acEditor.value;
+    const titles=Array.from(kj.tokens(text),p=>p.phrase??p.raw)
+      .flatMap(t=>t.split(/[,，\n]/)).map(tagKey).filter(Boolean);
+    // Do not mark an exact match used merely because the user finished typing it.
+    const current=tagKey(acEditor.value.slice(0,acEditor.selectionStart).split(/[,，\n]/).pop().trim().replace(/^\(+/,""));
+    const index=titles.indexOf(current);
+    if(index>=0)titles.splice(index,1);
+    return new Set(titles);
+  }
   function renderAutocomplete() {
     const pop = $("acPopup");
     if (!acMatches.length) {
@@ -2694,7 +2670,7 @@
       return;
     }
     const rows=document.createDocumentFragment();
-    const used=new Set((activeTab==="pos"?fullPrompt():acEditor.value).split(/[,，\n]/).map(tagKey));
+    const used=usedTitles();
     acMatches.forEach((m, i) => {
       const row = document.createElement("div");
       row.className = "ac-row" + (i === acActiveIdx ? " active" : "");
@@ -2713,7 +2689,7 @@
       const t = document.createElement("span");
       t.className = "ac-tag" + (m.isLora ? " is-lora" : (m.cat ? ` tag-cat-${m.cat}` : ""));
       t.textContent = m.tag;
-      if(used.has(tagKey(m.tag))){row.classList.add("used");t.textContent+=" ✓";}
+      if(m.used||used.has(tagKey(m.tag))){row.classList.add("used");t.textContent+=" ✓";}
       left.append(badge, t);
 
       const right = document.createElement("div");
@@ -2753,20 +2729,22 @@
     const pos = ed.selectionStart || 0;
     const before = ed.value.slice(0, pos);
     const segRaw = before.split(/[,，\n]/).pop().trim();
-    const seg = segRaw.toLowerCase().replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    const seg=StudioMatch.normalize(segRaw.replace(/^\(+/,""));
     if (seg.length < 1) return hideAutocomplete();
 
     // Check <lora:... trigger
     const loraMatch = segRaw.match(/^<l(?:o(?:r(?:a(?::([^>]*))?)?)?)?$/i);
     if (loraMatch && bootstrap && bootstrap.loras && bootstrap.loras.length) {
       const kw = (loraMatch[1] || "").trim().toLowerCase();
-      acMatches = bootstrap.loras
-        .filter((name) => !kw || name.toLowerCase().includes(kw))
-        .slice(0, 14)
-        .map((name) => {
-          const stem = name.replace(/\.(safetensors|ckpt|pt)$/i, "").split(/[\\/]/).pop();
-          return { tag: `<lora:${stem}:0.9>`, label: name, isLora: true };
-        });
+      const active=new Set(state.loras.filter(x=>x.enabled!==false).map(x=>x.name));
+      const used=[];
+      const options=bootstrap.loras.map(name=>{
+        const stem=shortLoraName(name);
+        if(active.has(name))used.push(stem);
+        const item={tag:"<lora:"+stem+":0.9>",label:name,isLora:true,used:active.has(name)};
+        return StudioMatch.entry(item,[name],stem);
+      });
+      acMatches=StudioMatch.rank(options,{query:kw,used,recent:readList("studio3.tags")},null,100);
       acActiveIdx = 0;
       renderAutocomplete();
       return;
@@ -2775,10 +2753,12 @@
     if(ready){
       // Keep the previous list painted until this query is ready.
       acPending=true;
-      acTimer=setTimeout(()=>worker.postMessage({query:seg,id,recent:readList("studio3.tags")}),35);
+      acTimer=setTimeout(()=>{
+        if(id===queryId&&acEditor===ed)worker.postMessage({query:seg,id,recent:readList("studio3.tags"),used:[...usedTitles()]});
+      },35);
       return;
     }
-    acMatches=FALLBACK_TAGS.filter(t=>t.lower.includes(seg)).slice(0,18);
+    acMatches=StudioMatch.rank(acEntries,{query:seg,recent:readList("studio3.tags"),used:[...usedTitles()]});
     acActiveIdx=0;renderAutocomplete();
   }
 
@@ -2796,12 +2776,15 @@
     const before = ed.value.slice(0, pos);
     const after = ed.value.slice(ed.selectionEnd);
     const segRaw = before.split(/[,，\n]/).pop();
-    const prefix = before.slice(0, before.length - segRaw.length);
-    const leadSpace = prefix && !prefix.endsWith(" ") && !prefix.endsWith("\n") ? " " : "";
+    const opening=segRaw.trimStart().match(/^\(+/)?.[0]||"";
+    const prefix=before.slice(0,before.length-segRaw.length);
+    const leadSpace=prefix&&!/[\s(]$/.test(prefix)?" ":"";
+    tag=opening+tag;
     // Preserve newlines (\r / \n) after cursor — only strip horizontal spaces and optional comma
     const cleanAfter = after.replace(/^[ \t]*[,，]?[ \t]*/, "");
     const moveToPrefix=ed===$("promptEditor")&&activeTab==="pos"&&/^<lora:/i.test(tag);
-    const insert = moveToPrefix?tag:(cleanAfter.startsWith("\n") || cleanAfter.startsWith("\r\n") ? tag + "," : tag + ", ");
+    const weightEnd=/^(?:\)|:\s*[-+]?\d*\.?\d+\))/.test(cleanAfter);
+    const insert=moveToPrefix||weightEnd ? tag : tag+(/^[\n\r]/.test(cleanAfter)?",":", ");
     const nextVal = prefix + leadSpace + insert + cleanAfter;
     ed.value = nextVal;
     const newCursor = (prefix + leadSpace + insert).length;
@@ -3068,9 +3051,11 @@
 
     $("btnGenerate").onclick = triggerGenerate;
     $("btnPasteGen").onclick = async () => {
+      if(current)return;
 
       try {
         const txt = (await navigator.clipboard.readText()).trim();
+        if(current)return;
         if (!txt) return showToast("剪贴板里是空的");
         state.posPrompt = txt;
         if (activeTab === "pos") $("promptEditor").value = txt;
@@ -3255,7 +3240,7 @@
       numInput: $("widthInput"),
       min: 256,
       max: 2048,
-      step: 64,
+      step: 8,
       decimals: 0,
       onChange: (v) => {
         state.width = v;
@@ -3269,7 +3254,7 @@
       numInput: $("heightInput"),
       min: 256,
       max: 2048,
-      step: 64,
+      step: 8,
       decimals: 0,
       onChange: (v) => {
         state.height = v;
@@ -3397,22 +3382,14 @@
     $("ckptSelect").onchange = (e) => { state.ckpt = e.target.value; saveState(); updateParamsSummary(); };
 
     /* Center & Right Pane Controls */
-    $("btnPrevImg").onclick=()=>go(currentIndex-1);
-    $("btnNextImg").onclick=()=>go(currentIndex+1);
-    $("btnStarCur").onclick=()=>{if(currentItem())toggleFavorite(currentItem());};
-    $("btnSaveImg").onclick = () => {
-      const list = visibleImages();
-      if (!list.length) return;
-      const a = document.createElement("a");
-      a.href = imageUrl(list[currentIndex]);
-      a.download = list[currentIndex].filename;
-      a.click();
-    };
     bindGallery();
     bindMainImage($("mainImage"));
     $("lightbox").onclick = (e) => { if (e.target === $("lightbox")) $("lightbox").classList.add("hidden"); };
     $("btnLbClose").onclick = () => $("lightbox").classList.add("hidden");
-    $("btnLbSave").onclick = () => $("btnSaveImg").click();
+    $("btnLbSave").onclick=()=>{
+      const item=displayedItem();
+      if(item)download(imageUrl(item),item.filename);
+    };
 
     $("btnFilterFav").onclick = () => {
       favOnly = !favOnly;
@@ -3438,8 +3415,8 @@
          (document.activeElement===document.body||$("studioApp").classList.contains("focus")||$("centerPane").contains(document.activeElement))){
         e.preventDefault();$("focus").click();return;
       }
-      if (e.key === "ArrowLeft") $("btnPrevImg").click();
-      else if (e.key === "ArrowRight") $("btnNextImg").click();
+      if (e.key === "ArrowLeft") go(currentIndex-1);
+      else if (e.key === "ArrowRight") go(currentIndex+1);
       else if (e.key === "Escape") {
         if (!$("lightbox").classList.contains("hidden")) {
           $("lightbox").classList.add("hidden");
@@ -3717,6 +3694,14 @@
       const clipTexts = nodes.filter((n) => /CLIPTextEncode/i.test(n.class_type || "") && n.inputs && typeof n.inputs.text === "string");
       if (clipTexts.length >= 1) meta.posPrompt = clipTexts[0].inputs.text;
       if (clipTexts.length >= 2 && meta.negPrompt === undefined) meta.negPrompt = clipTexts[1].inputs.text;
+    }
+
+    // Restore the final size of Studio images even with colour matching.
+    const output=nodes.find(n=>n.class_type==="SaveImage" && n.inputs?.filename_prefix==="DesktopStudio");
+    let finalImage=getNode(output?.inputs?.images);
+    if(finalImage?.class_type==="ColorMatchV2")finalImage=getNode(finalImage.inputs.image_target);
+    if(finalImage?.class_type==="ImageCrop"){
+      meta.width=Number(finalImage.inputs.width);meta.height=Number(finalImage.inputs.height);
     }
 
     // Fallback for latent size
@@ -4138,7 +4123,7 @@
       }
       initDefaultsFromBootstrap();
       syncUIFromState();
-      loadAutocomplete();bindQueue();
+      loadAutocomplete();bindGeneration();
     } catch (_) {
       setStatus("error", "加载失败");
       showToast("无法读取模型列表");
