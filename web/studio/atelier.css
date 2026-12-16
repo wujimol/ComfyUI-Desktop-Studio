@@ -1,18 +1,17 @@
-/* Shared desktop palette. Use solid surfaces so the editor and stage
-   keep the same contrast even when the prompt field has focus. */
+/* Graphite chrome. --surface is the paper behind the transparent editor layers. */
 :root {
-  --bg:#24252a; --panel:#2c2d32; --surface:#323339; --float:#414248;
-  --card:#3b3c43; --card-hover:#494b53;
-  --top-light:inset 0 1px 0 #ffffff09;
-  --control:#40424b; --control-hover:#4c4f5a; --edge:#ffffff1c;
-  --control-depth:inset 0 1px 0 #ffffff09,0 1px 2px #14151a38;
-  --tray:#26272d; --toolbar:#2b2c33;
-  --lift:var(--top-light),0 2px 4px #12131924,0 6px 16px #12131912;
-  --shadow-menu:var(--top-light),0 3px 8px #14151a38,0 16px 40px #14151a57;
-  --nai-deep:#27292d; --nai-gold:#bec6ff; --lavender:#cec1ff;
-  --ink:#212336; --text:#f3f3f4; --label:#e1e2e6; --muted:#b5bac1;
-  --border:#ffffff14; --border-soft:#ffffff0c; --line:1px solid var(--border-soft);
-  --primary:#5865f2; --accent:#aeb8ff; --jade:#8bdcbe; --iris:#cbb6ff;
+  --bg:#191a1f; --panel:#222329; --surface:#323339; --float:#2c2e36;
+  --card:#363842; --card-hover:#40434e;
+  --top-light:inset 0 1px 0 #ffffff06;
+  --control:#33353e; --control-hover:#ffffff10; --edge:#ffffff14;
+  --tray:#292b32; --toolbar:#2c2d34; --field:#22242b;
+  --shadow-menu:0 1px 3px #10111642,0 12px 34px #0b0c125c;
+  --nai-deep:var(--field); --nai-gold:#bac5ff; --lavender:#bac5ff;
+  --ink:#191e36; --text:#f3f3f4; --label:#dfe1e9; --muted:#aeb2bf;
+  --border:#ffffff14; --border-soft:#ffffff0d; --line:1px solid var(--border-soft);
+  --primary:#acbaff; --accent:#b2bfff; --selected:#98acff21;
+  --lavender-bright:var(--accent); --nai-gold-border:#acbaff66;
+  --jade:var(--accent); --iris:var(--accent);
   --ease:cubic-bezier(.21,.82,.29,1);
   --ui:"Figtree","Studio Figtree","Source Han Sans SC","思源黑体","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei UI","PingFang SC",sans-serif;
   --editor-font:400 16px/1.55 var(--ui);
@@ -36,23 +35,24 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #studioApp :is(input,select) {accent-color:var(--accent)}
 #studioApp :is(.left-header,.stage-overlay-top,.right-header) {height:48px;min-height:48px}
 @media(min-width:761px) {
-  #leftPane {max-width:min(960px,62vw);padding:0 clamp(12px,1vw,18px) 12px;gap:8px}
+  #leftPane {max-width:min(960px,62vw);padding:0 clamp(12px,1vw,18px) 14px;gap:10px}
 }
 #leftPane {background:var(--panel);box-shadow:var(--top-light)}
 /* Share the header with the model selector. Only the tools can shrink,
    so a long generation status never pushes actions off the right edge. */
 #studioApp #leftPane .left-header {
-  height:44px;min-height:44px;margin-bottom:-4px;gap:12px;padding:0;border:0
+  height:48px;min-height:48px;margin-bottom:-5px;gap:12px;padding:0;border:0
 }
 #leftPane .left-header:has(#mossBar:not(.hidden)) .brand small {display:none}
 #leftPane .left-header .brand {flex:none}
 #leftPane .left-header .header-right {
-  flex:none;gap:5px;padding-left:11px;border-left:1px solid var(--edge)
+  flex:none;gap:2px;padding-left:10px;border-left:1px solid var(--edge)
 }
 #leftPane .header-right #statusBadge {max-width:94px;font:450 12px/1.4 var(--ui);padding:4px 4px 4px 0}
+#leftPane .header-right a i {padding:0}
 #leftPane #statusDot:not(.busy) {box-shadow:none}
 #leftPane .brand {letter-spacing:.04em;font-weight:600;color:var(--text);font-size:16px}
-#leftPane .brand i {width:27px;height:27px;display:grid;place-items:center;background:#8693ff26;color:var(--accent);border-radius:8px}
+#leftPane .brand i {width:27px;height:27px;display:grid;place-items:center;background:var(--selected);color:var(--accent);border-radius:9px}
 #leftPane .brand svg {width:20px;height:20px;filter:none}
 #leftPane .brand:hover svg {animation:draw-nib .52s var(--ease)}
 #leftPane .brand small {font:550 10px/1 var(--ui);letter-spacing:.21em;color:#aeb0bb}
@@ -62,7 +62,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   padding:5px;color:var(--muted);border:none;background:transparent;box-shadow:none;border-radius:7px
 }
 #leftPane .header-right :is(button,a) {
-  color:#d5d7df;background:#373941;border:1px solid #ffffff13;border-radius:6px
+  width:30px;height:30px;padding:0;color:var(--muted)
 }
 #studioApp :is(.header-right,.rail-actions,.right-header,.stage-tools) :is(button,a):enabled:hover,
 #studioApp .header-right a:hover {color:var(--text);background-color:var(--control-hover)}
@@ -78,26 +78,27 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #leftPane .studioTools .toolCaption {font:500 12px/1 var(--ui);white-space:nowrap;color:#c7c9d4}
 #leftPane .studioTools label.toolCaption {margin-left:8px}
 #leftPane .studioTools #mossModels {
-  flex:none;align-items:center;gap:2px;padding:1px;border:1px solid #ffffff1a;background:var(--tray);border-radius:7px;box-shadow:var(--top-light)
+  flex:none;align-items:center;gap:2px;padding:2px;border:0;background:var(--bg);border-radius:8px
 }
 #leftPane .studioTools #mossModels button {
   font:500 13px/1.2 var(--ui);height:26px;min-width:42px;padding:0 9px;border-radius:5px
 }
-#leftPane .studioTools #mossModels button[aria-pressed=true] {background:#494c5a;color:var(--text);box-shadow:var(--top-light)}
-#leftPane .studioTools #mossModels button:only-child {padding:0 14px;color:var(--text);background:var(--control)}
+#leftPane .studioTools #mossModels button[aria-pressed=true] {background:var(--control);color:var(--accent);box-shadow:none}
+#leftPane .studioTools #mossModels:has(:only-child) {padding:0;background:none}
+#leftPane .studioTools #mossModels button:only-child {height:30px;padding:0 12px;color:var(--label);background:var(--tray)}
 #leftPane .studioTools #mossSpeed {flex:0 1 132px;height:30px;width:132px}
 #leftPane .studioTools #mossSpeed option,.rkFilter option,.rkPicker option {background:var(--float);color:var(--text)}
-#rackActions {display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+#rackActions {display:flex;align-items:center;gap:2px;flex:none;margin-left:auto}
 #rackActions .rkIcon {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;min-width:30px;
-  background:#393b43;box-shadow:var(--control-depth);color:var(--label);border:1px solid var(--edge);border-radius:7px;padding:0 6px;
+  background:transparent;box-shadow:none;color:var(--muted);border:0;border-radius:7px;padding:0 6px;
   font:500 13px/1 var(--ui);cursor:pointer
 }
-#rackActions .rkBrowse {padding-inline:10px;color:#d6dbff;background:#3e435c;border-color:#a8b2ff4a;margin-right:2px}
+#rackActions .rkBrowse {padding-inline:8px;color:var(--label);margin-right:2px}
 #rackActions .rkIcon svg {width:16px;height:16px;stroke-width:1.7;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#rackActions .rkIcon[aria-pressed=true] {background:#ffbf7517;color:#f2c998}
+#rackActions .rkIcon[aria-pressed=true] {background:var(--selected);color:var(--accent)}
 #rackActions .rkIcon:disabled {opacity:.36;cursor:default}
-#rackActions .rkIcon:enabled:hover {background:var(--control-hover);color:var(--text);border-color:#ffffff40}
+#rackActions .rkIcon:enabled:hover {background:var(--control-hover);color:var(--text)}
 @container (min-width:461px) and (max-width:660px) {
   #studioApp #leftPane .left-header {gap:8px}
   #leftPane .left-header .header-right {padding-left:7px;gap:4px}
@@ -133,48 +134,48 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 /* Full-width toolbar and status strip frame one continuous writing surface. */
 #leftPane #promptCard {
   --paper-pad:13px;min-height:153px;padding:0;gap:0;overflow:visible;
-  background:var(--surface);border:1px solid #ffffff20;border-radius:10px;box-shadow:var(--lift);
+  background:var(--surface);border:1px solid var(--edge);border-radius:12px;box-shadow:none;
   transition:border-color .2s,box-shadow .2s
 }
-#leftPane #promptCard:focus-within {border-color:#acb6ff63;box-shadow:var(--lift)}
+#leftPane #promptCard:focus-within {border-color:#aebaff66;box-shadow:0 0 0 2px #aebaff0a}
 #promptCard .prompt-toolbar {
   display:flex;flex:none;min-width:0;align-items:center;justify-content:flex-start;
-  gap:11px;height:40px;padding:0 10px;margin:0;background:var(--toolbar);
-  border-bottom:1px solid #ffffff15;border-radius:9px 9px 0 0
+  gap:10px;height:44px;padding:0 10px;margin:0;background:var(--toolbar);
+  border-bottom:var(--line);border-radius:11px 11px 0 0
 }
 #promptCard .prompt-tabs {
-  position:relative;display:flex;align-items:stretch;align-self:center;flex:none;gap:0;
-  height:32px;margin:0;padding:2px;border:1px solid #ffffff16;
-  box-shadow:inset 0 1px 2px #17181c55;background:#212229;border-radius:7px
+  position:relative;display:flex;align-items:stretch;align-self:stretch;flex:none;gap:0;
+  height:auto;margin:0;padding:0;border:0;box-shadow:none;background:none
 }
 #promptCard .prompt-tab {
-  white-space:nowrap;min-width:51px;padding:0 8px;height:auto;border-radius:5px;
-  font:500 13px/1.25 var(--ui);color:#bec1cb
+  white-space:nowrap;min-width:50px;padding:0 8px;height:auto;border-radius:4px;
+  font:500 13px/1.25 var(--ui);color:var(--muted)
 }
-#promptCard .prompt-tab.active {color:#f4f5ff;font-weight:600}
+#promptCard .prompt-tab.active {color:var(--accent);font-weight:600}
 #promptCard .prompt-tab:hover {color:white}
 #promptCard .glide {
-  inset:2px auto 2px 2px;width:calc(50% - 2px);height:auto;pointer-events:none;
-  border-radius:5px;box-shadow:inset 0 0 0 1px #aeb9ff4f;border:none;background:#484f79
+  inset:auto auto -1px 0;width:50%;height:2px;pointer-events:none;
+  border-radius:2px;box-shadow:none;border:none;background:var(--accent);
+  clip-path:inset(0 14% round 2px);transition:transform .2s var(--ease),background .16s
 }
-#promptCard .prompt-tabs:has(.tab-neg.active) .glide {background:#69414f;box-shadow:inset 0 0 0 1px #ffadc34d}
-#promptCard .tab-neg.active {color:#ffe1e9}
-#promptCard .editor-bar,#promptCard .prompt-actions {display:flex;flex:none;align-items:center;gap:6px;margin:0;flex-wrap:nowrap}
+#promptCard .prompt-tabs:has(.tab-neg.active) .glide {background:#efaabb}
+#promptCard .tab-neg.active {color:#ffbdcb}
+#promptCard .editor-bar,#promptCard .prompt-actions {display:flex;flex:none;align-items:center;gap:2px;margin:0;flex-wrap:nowrap}
 #promptCard .editor-bar {margin-left:auto}
-#promptCard .prompt-actions {padding-left:11px;border-left:1px solid #ffffff24}
+#promptCard .prompt-actions {padding-left:9px;border-left:1px solid var(--edge)}
 #promptCard .ghost-btn,#promptCard #expandPrompt,#promptCard .editor-bar button,#leftPane #tagFold {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  background:#393b44;border:1px solid var(--edge);box-shadow:var(--control-depth);border-radius:6px;color:#e1e3eb;
-  white-space:nowrap;height:29px;min-height:0;padding:0 8px;font:450 12px/1.2 var(--ui)
+  background:transparent;border:0;box-shadow:none;border-radius:7px;color:#c0c3cf;
+  white-space:nowrap;height:30px;min-height:0;padding:0 8px;font:450 12.5px/1.2 var(--ui)
 }
 #promptCard .editor-bar button:is(.active,.kjOn),#promptCard #expandPrompt[aria-pressed=true],#leftPane #tagFold[aria-expanded=true] {
-  color:#d7ddff;background:#414765;border-color:#9faaff6b
+  color:var(--accent);background:var(--selected);box-shadow:none
 }
 #promptCard :is(.ghost-btn,#expandPrompt,.editor-bar button):hover,#leftPane #tagFold:hover {
-  border-color:#ffffff3d;background:var(--control-hover);color:white
+  background:var(--control-hover);color:white
 }
-#promptCard #btnClearPrompt:hover {color:#ffc4c5;background:#54383f;border-color:#ff90945c}
-#promptCard :is(.ghost-btn,#expandPrompt,.editor-bar button):active,#leftPane #tagFold:active {box-shadow:inset 0 2px 4px #1213194a}
+#promptCard #btnClearPrompt:hover {color:#ffc0c8;background:#fa7a8c1c}
+#promptCard :is(.ghost-btn,#expandPrompt,.editor-bar button):active,#leftPane #tagFold:active {background:#ffffff19;transition:none}
 #promptCard .prompt-toolbar svg {width:15px;height:15px}
 #promptCard #expandPrompt svg {width:16px;height:16px}
 #promptCard #searchBox {flex:none;min-width:0;margin:7px var(--paper-pad) 0}
@@ -206,7 +207,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #promptCard .weight-value {opacity:.85}
 #promptCard .prompt-footer {
   display:flex;flex:none;gap:14px;min-width:0;align-items:center;padding:6px var(--paper-pad);
-  background:var(--toolbar);border-radius:0 0 9px 9px;border-top:1px solid #ffffff15;min-height:37px;font:400 11.5px/1.35 var(--ui);color:#a9adba
+  background:var(--toolbar);border-radius:0 0 11px 11px;border-top:var(--line);min-height:37px;font:400 11.5px/1.35 var(--ui);color:#a9adba
 }
 #promptCard :is(.prompt-hint,.tok-count) {color:inherit;font:inherit;white-space:nowrap}
 #promptCard .prompt-hint {flex:0 1 auto}
@@ -215,7 +216,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #promptCard .prompt-footer:has(#editorStatus:not(:empty)) .prompt-hint {display:none}
 #promptCard .inline-chk {display:inline-flex;align-items:center;font:450 12px/1.3 var(--ui);color:var(--muted);gap:6px;white-space:nowrap;cursor:pointer}
 #promptCard .inline-chk input {width:13px;height:13px;margin:0;cursor:pointer}
-#leftPane #tagFold:not([hidden]) {flex:none;height:25px;padding:0 8px;font-size:12px}
+#leftPane #tagFold:not([hidden]) {flex:none;height:25px;padding:0 4px;font-size:12px}
 #promptCard .tok-track {flex:0 1 64px;height:3px;margin-left:auto;background-color:#ffffff12;min-width:12px}
 #promptCard .tok-fill {background:var(--jade)}
 #promptCard .tok-count {font-variant-numeric:tabular-nums}
@@ -264,46 +265,55 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   grid-template-columns:minmax(0,1fr);gap:10px;min-width:0
 }
 #leftPane #paramsDrawer {position:static;z-index:auto;margin:0;min-width:0;min-height:0;height:auto;padding:0;overflow:visible}
-#leftPane #paramDock {margin:0;gap:8px;background:none;padding:0;border:0;box-shadow:none;border-radius:0}
+/* One parameter strip. Dividers move out of the way of the active section. */
+#leftPane #paramDock {
+  margin:0;gap:4px;background:var(--tray);padding:4px;border:0;box-shadow:none;border-radius:12px
+}
 #leftPane #paramDock .dock-btn {
-  background:#363840;border:1px solid var(--edge);border-radius:8px;gap:2px;
-  min-height:51px;padding:5px 6px;box-shadow:var(--control-depth);
-  transition:background-color .16s,border-color .16s,box-shadow .16s
+  background:none;border:0;border-radius:9px;gap:3px;min-height:50px;padding:5px 4px;
+  box-shadow:none;transition:background-color .14s,color .14s
 }
+#leftPane #paramDock .dock-btn:not(:first-child):before {
+  content:"";display:block;position:absolute;inset:11px auto 11px -2px;width:1px;height:auto;
+  border-radius:0;background:var(--edge);transition:opacity .14s
+}
+#leftPane #paramDock .dock-btn:is(.active,:hover):before,
+#leftPane #paramDock .dock-btn:is(.active,:hover) + .dock-btn:before {opacity:0}
 #paramDock .dock-btn .dock-name,#paramDock .dock-btn.has-val .dock-name {
-  color:#c6c9d3;display:flex;align-items:center;justify-content:center;gap:5px;font:450 12px/1.35 var(--ui)
+  color:var(--muted);display:flex;align-items:center;justify-content:center;gap:5px;font:450 12px/1.3 var(--ui)
 }
-#paramDock .dock-btn .dock-name svg {width:14px;height:14px;color:#bfc7e6}
+#paramDock .dock-btn .dock-name svg {width:14px;height:14px}
 #paramDock .dock-btn .dock-val,#paramDock .dock-btn.has-val .dock-val {
-  color:var(--text);font:550 13px/1.35 var(--ui);font-variant-numeric:tabular-nums
+  color:var(--text);font:550 14px/1.3 var(--ui);font-variant-numeric:tabular-nums
 }
-#leftPane #paramDock .dock-btn:hover {background:var(--control);border-color:#ffffff35}
-#leftPane #paramDock .dock-btn.active {
-  background:#404665!important;border-color:#8998ffac!important;box-shadow:var(--top-light)
-}
-#leftPane #paramDock .dock-btn.active :is(.dock-name,.dock-val,svg) {color:#f0f2ff}
+#leftPane #paramDock .dock-btn:hover {background:var(--control-hover)}
+#leftPane #paramDock .dock-btn.active {background:var(--selected)!important}
+#leftPane #paramDock .dock-btn.active :is(.dock-name,.dock-val,svg) {color:#c5cfff}
 #leftPane #paramDock .dock-btn.active:after {display:none}
-@container (min-width:560px) {
+#leftPane #paramDock .dock-btn.dragover {box-shadow:inset 0 0 0 2px var(--accent);background:var(--selected)}
+@container (min-width:610px) {
+  #leftPane #paramDock .dock-btn {align-items:flex-start;padding-inline:clamp(10px,2cqi,20px) 22px}
   #leftPane #paramDock .dock-btn:after {
-    content:"";display:block;position:absolute;right:11px;top:50%;width:6px;height:6px;
-    border:solid #a9adbb;border-width:1.5px 1.5px 0 0;border-radius:0;
-    transform:translateY(-25%) rotate(-45deg);background:none;animation:none;transition:transform .2s var(--ease)
+    content:"";display:block;position:absolute;inset:50% 13px auto auto;width:6px;height:6px;
+    border:solid #9398aa;border-width:1.5px 1.5px 0 0;border-radius:0;
+    transform:translateY(-25%) rotate(-45deg);background:none;animation:none;transition:transform .18s var(--ease)
   }
-  #leftPane #paramDock .dock-btn.active:after {transform:translateY(-75%) rotate(135deg);border-color:#ced5ff}
+  #leftPane #paramDock .dock-btn.active:after {display:block;transform:translateY(-75%) rotate(135deg);border-color:var(--accent)}
 }
 #leftPane #genRow {
-  min-width:0;gap:8px;margin:0;grid-template-columns:minmax(0,1fr) 46px 112px;
+  min-width:0;gap:8px;margin:0;grid-template-columns:minmax(0,1fr) 48px 120px;
   grid-template-areas:"run stop paste";align-items:center
 }
-#genRow #btnPasteGen {grid-area:paste;color:#e8eaff}
+#genRow #btnPasteGen {grid-area:paste;gap:7px}
 #genRow #btnPasteGen .pasteGenLabel {font:500 13px/1 var(--ui)}
 #genRow #stopBtn {grid-area:stop}
 #genRow #btnGenerate {grid-area:run}
+#genRow #genIcon {padding:0}
 #genRow #genLabel {min-width:0;overflow:hidden;text-overflow:ellipsis}
 @container (max-width:529px) {
   #leftPane #genRow {grid-template-columns:minmax(0,1fr) 42px 42px;gap:6px}
   #genRow #btnPasteGen .pasteGenLabel {display:none}
-  #leftPane #paramDock {gap:5px}
+  #leftPane #paramDock {padding:3px;gap:3px}
   #leftPane #paramDock .dock-btn {min-height:45px;padding:4px 1px}
   #leftPane #paramDock .dock-btn .dock-val {font-size:12px}
 }
@@ -312,60 +322,122 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   #leftPane #paramDock .dock-btn .dock-val {font-size:11px}
 }
 #leftPane #paramsScroll {
-  background:var(--float);border:1px solid #ffffff12;box-shadow:var(--shadow-menu);border-radius:10px;
+  background:var(--float);border:1px solid #ffffff18;box-shadow:var(--shadow-menu);border-radius:14px;
+  scrollbar-width:thin;scrollbar-color:#ffffff26 transparent;
   transition:transform .18s var(--ease),opacity .15s,visibility .18s
 }
 #leftPane .params-drawer.is-open #paramsScroll {transition-delay:0s;visibility:visible}
 #paramsScroll .param-card {background:none;border:none;box-shadow:none}
-#paramsScroll .card-header {background:none;padding:9px 12px;border-bottom:1px solid #ffffff0c}
-#paramsScroll .card-header:hover {background:#ffffff03}
+#paramsScroll .card-header {background:transparent!important;padding:11px 16px;border-bottom:var(--line)}
+#paramsScroll .card-header:hover {background:#ffffff04!important}
+#paramsScroll .card-header:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}
 #paramsScroll .card-header-left {gap:10px;min-width:0}
 #paramsScroll .sec-title {color:var(--text);font:550 14px/1.4 var(--ui)}
 #paramsScroll .sec-badge {color:var(--muted);font:400 12px/1.4 var(--ui);min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #paramsScroll .sec-close-pill {display:grid;place-items:center;width:24px;height:24px;padding:0;border:none;border-radius:6px;background:none;color:var(--muted)}
 #paramsScroll .sec-close-pill:hover {background:#ffffff0d;color:white}
 #paramsScroll .sec-close-pill svg {width:15px;height:15px}
-#paramsScroll .param-card .card-body {padding:10px 12px}
-#paramsScroll :is(.lora-item,.num-stepper) {background-color:var(--panel);border:0;border-radius:7px}
+#paramsScroll .param-card .card-body {padding:14px 16px 16px}
+#paramsScroll .grid-2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#paramsScroll .field-item {min-width:0;color:var(--muted);font:450 12px/1.4 var(--ui);gap:6px}
+#paramsScroll .mt8 {margin-top:12px}
+#paramsScroll .lora-item {background:var(--field);border:0;border-radius:8px}
 #paramsScroll :is(.lora-name,.step-btn) {font-weight:500}
-#paramsScroll :is(input:not([type=range],[type=checkbox]),select) {border-color:#ffffff12;background-color:#26282c;color:var(--text)}
+#paramsScroll :is(.mode-pills,.snapref-modes) {background:var(--field);border:0;padding:3px}
+#paramsScroll .snapref-pill {min-height:28px;font-weight:500}
+#paramsScroll .snapref-pill.active {background:var(--selected)!important;color:var(--accent)!important}
+#paramsScroll .snapref-dropzone {border-color:#ffffff24}
+#paramsScroll .snapref-dropzone:is(:hover,:focus-visible,.dragover) {background:var(--selected);border-color:var(--accent)}
+#paramsScroll .ios-switch input:not(:checked) + .ios-slider {background:var(--field)}
+#paramsScroll .mode-pill {font-size:12px;min-height:28px}
+#paramsScroll .mode-pill.active {color:var(--accent);background:var(--selected)}
+#paramsScroll :is(.res-dim-field,.num-stepper,.seed-wrap) {
+  border:0;border-radius:8px;background:var(--field);transition:box-shadow .15s
+}
+#paramsScroll :is(.res-dim-field,.num-stepper,.seed-wrap):focus-within {box-shadow:0 0 0 2px #a6b0ff77}
+#paramsScroll .res-dim-field,#paramsScroll .seed-wrap,#studioApp #leftPane #paramsScroll .field-item select {height:36px}
+#paramsScroll .num-stepper {height:30px}
+#paramsScroll .num-stepper.compact-dim {background:transparent;box-shadow:none}
+#paramsScroll .step-btn {width:27px;font-size:15px;border-radius:6px}
+#paramsScroll .step-btn:hover {background:var(--control-hover);color:white}
+#paramsScroll .num-stepper input[type=number] {color:var(--text);font:550 13px/1 var(--ui);font-variant-numeric:tabular-nums}
+#paramsScroll .seed-wrap {gap:0;align-items:center;padding-right:3px}
+#paramsScroll #seedInput {height:100%;min-width:0;padding:0 4px 0 10px;font:450 13px/1 var(--ui);font-variant-numeric:tabular-nums}
+#paramsScroll #btnLockSeed {height:30px;width:30px;padding:0;border:0;color:var(--muted);background:transparent}
+#paramsScroll #btnLockSeed:hover {color:var(--accent);background:var(--control-hover)}
+#paramsScroll .control-block {min-width:0;margin-bottom:10px}
+#paramsScroll :is(.step-btn,.qchip):focus-visible {outline-offset:-2px}
+#paramsScroll .control-head {margin:0 0 4px;gap:6px}
+#paramsScroll .control-left {gap:10px}
+#paramsScroll .control-label {color:var(--label);font:500 13px/1.4 var(--ui)}
+#paramsScroll .quick-chips {padding:2px;gap:2px;background:var(--field);border-radius:8px}
+#paramsScroll .qchip {
+  min-width:33px;height:25px;padding:0 7px;box-shadow:none;border:0;border-radius:6px;
+  background:none;color:var(--muted);font:500 12px/1 var(--ui);font-variant-numeric:tabular-nums
+}
+#paramsScroll .qchip:hover {background:var(--control-hover);color:white}
+#paramsScroll .qchip.active {background:#414963;color:#dce2ff}
+/* The rail is three pixels high, but the entire row accepts dragging. */
+#paramsScroll .control-block input[type=range] {
+  display:block;margin:0;height:22px;border:0;padding:0;
+  background:linear-gradient(to right,var(--accent) var(--pct,0%),#494c58 var(--pct,0%)) center/100% 3px no-repeat!important
+}
+#paramsScroll .control-block input[type=range]:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+#paramsScroll .control-block input[type=range]::-webkit-slider-thumb {
+  width:13px;height:13px;background:#d3daff;border:0;box-shadow:0 0 0 2px var(--float),0 2px 5px #12131955
+}
+#paramsScroll .control-block input[type=range]::-moz-range-thumb {
+  width:13px;height:13px;background:#d3daff;border:0;box-shadow:0 0 0 2px var(--float),0 2px 5px #12131955
+}
+@container (min-width:650px) {
+  #paramsScroll #secBody-sampler {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+  #paramsScroll #secBody-sampler .grid-2 {grid-column:1/-1;gap:24px;margin:0}
+  #paramsScroll #secBody-sampler .control-block {margin:0}
+}
+@container (max-width:440px) {
+  #paramsScroll .param-card .card-body {padding:10px}
+  #paramsScroll .card-header {padding:9px 10px}
+  #paramsScroll .control-left {gap:6px}
+  #paramsScroll .qchip {min-width:28px;padding:0 5px}
+  #paramsScroll .step-btn {width:23px}
+  #paramsScroll .grid-2 {gap:8px}
+  #paramsScroll .mt8 {margin-top:8px}
+}
 #paramsScroll .lora-prompt-hint {background:#fdb57d0c;color:#ffcb9e}
 #rackEdit,#kjPanel,#sheet {background:var(--float);border:1px solid #ffffff12;color:var(--text);border-radius:11px;box-shadow:var(--shadow-menu)}
 :is(#rackEdit,#kjPanel,#sheet)::backdrop {background:#18191d77;backdrop-filter:blur(5px)}
 #rackEdit :is(button,input,select),#sheet :is(button,input,select),#kjPanel :is(button,select) {font-family:var(--ui);border-radius:8px}
 #rackEdit .rkSave {color:#24273a;background:var(--accent);font-weight:600}
-#genRow #btnGenerate.running {
-  background:#434dbb;color:white;opacity:1;cursor:progress;box-shadow:inset 0 0 0 1px #cdd2ff42,0 3px 14px #3e48d440;
-  font-weight:600;letter-spacing:0;font-size:13px
+/* Generation stays in place as the label and real progress change. */
+#genRow button {height:48px;border:0;border-radius:11px}
+#genRow button:not(#btnGenerate) {background:var(--control);color:var(--label);box-shadow:none}
+#genRow button:not(#btnGenerate):hover:enabled {background:var(--card-hover);color:white}
+#genRow button:not(#btnGenerate):is(.pressed,:enabled:active) {background:#484b58;transition:none}
+#genRow #stopBtn:disabled {background:var(--tray);color:#767b8b;opacity:1}
+#genRow #stopBtn:enabled {background:#663443;color:#ffd2d9}
+#genRow #stopBtn:hover:enabled {background:#844151;color:white}
+#genRow #stopBtn:is(:enabled:active,.pressed) {background:#542c37;box-shadow:none}
+#genRow #btnGenerate {
+  color:var(--ink);background:var(--primary);font:650 16px/1.3 var(--ui);letter-spacing:.04em;
+  box-shadow:inset 0 1px #ffffff30;filter:none;transition:background-color .16s,box-shadow .16s,color .16s
 }
-#genRow #btnGenerate.running #genIcon {display:inline-flex;width:17px;height:17px;box-sizing:border-box;
-  border:2px solid #ffffff57;border-top-color:#fff;border-right-color:#fff;border-radius:50%;animation:busy-loop .85s linear infinite}
-#genRow #btnGenerate.running #genIcon svg {display:none}
+#genRow #btnGenerate:hover:enabled {background:#bdc8ff;box-shadow:0 3px 14px #859cff1c}
+#genRow #btnGenerate:enabled:hover #genIcon {animation:pen-glint .46s var(--ease)}
+#genRow #btnGenerate.running {
+  background:#343b57;color:#e0e5ff;opacity:1;cursor:default;box-shadow:none;
+  font-size:14px;font-weight:550;letter-spacing:0
+}
+#genRow #btnGenerate.running #genIcon {animation:gen-pulse 1.6s ease-in-out infinite}
+@keyframes gen-pulse {50% {opacity:.55}}
+#genRow #btnGenerate:before {background:#98aaff21;transition:transform .14s ease-out}
 #genRow #btnGenerate.running:after {
   content:"";position:absolute;inset:auto 0 0;height:3px;transform-origin:left;
-  background:#9ff0ef;transform:scaleX(var(--progress,0));transition:transform .12s ease-out
+  background:var(--accent);transform:scaleX(var(--progress,0));transition:transform .14s ease-out
 }
-#genRow #btnGenerate.running:before {background:#ffffff23;transition:transform .12s ease-out}
-#genRow #stopBtn:enabled {box-shadow:inset 0 0 0 1px #ff909459}
-@keyframes busy-loop {to{transform:rotate(360deg)}}
-#genRow button:not(#btnGenerate) {border:1px solid var(--edge);border-radius:8px;background-color:var(--control);box-shadow:var(--control-depth)}
-#genRow #stopBtn:disabled {background:var(--surface);box-shadow:none;color:var(--muted);opacity:.62}
-#genRow #btnPasteGen {gap:7px}
-#genRow button {height:46px}
-#genRow #stopBtn:enabled {background:#de4254;color:#fff}
-#genRow button:not(#btnGenerate):hover:enabled {background-color:var(--card-hover)}
-#genRow #stopBtn:hover:enabled {background:#ed5567}
-#genRow #btnGenerate {
-  background:var(--primary);color:white;border-radius:8px;font-weight:600;font-size:16px;letter-spacing:.04em;
-  box-shadow:inset 0 1px #ffffff30;transition:background .2s,box-shadow .22s;transform:none
-}
-#genRow #btnGenerate:hover:enabled {background:#4e59da;box-shadow:0 4px 16px #6476ff24}
-#genRow #btnGenerate:before {background:#ffffff21}
-#genRow #btnGenerate:is(.pressed,:active) {background:#424cbf;box-shadow:inset 0 2px 8px #31385e27}
-#genRow #btnGenerate:enabled:hover #genIcon {animation:pen-glint .46s var(--ease)}
-#genRow button:is(.pressed,:active):enabled:not(#btnGenerate) {background-color:#ffffff22;box-shadow:inset 0 0 0 1px #ffffff1f}
+#genRow #btnGenerate:is(.pressed,:active):enabled {background:#95a6f7;color:var(--ink);box-shadow:inset 0 2px 5px #1d295c24;transition:none}
+#genRow #btnGenerate.running:is(.pressed,:active) {background:#485377;color:white;transition:none;box-shadow:none}
 /* Stage and history share the header baseline. Keep tools clear of art. */
-#centerPane {background:var(--surface);container:stage / inline-size;box-shadow:var(--top-light)}
+#centerPane {background:#1b1c21;container:stage / inline-size;box-shadow:var(--top-light)}
 #centerPane .stage-overlay-top {
   justify-content:flex-start;gap:12px;padding-inline:14px;background:var(--panel);border-bottom:var(--line)
 }
@@ -379,19 +451,24 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 }
 #centerPane .stage-tools {margin-left:auto;gap:3px}
 #centerPane .stage-canvas {padding:9px 12px 12px}
+#emptyStage .empty-emoji svg {filter:none}
+#emptyStage .orbit {border-color:#acbaff26}
+#emptyStage .orbit:before,#emptyStage .orbit:after {background:var(--accent);box-shadow:0 0 8px #acbaff55}
+#emptyStage .empty-sub {color:var(--muted)}
+#emptyStage .empty-sub code {font:500 12px/1.4 var(--ui);color:var(--accent);background:var(--selected)}
 @container stage (max-width:425px) {
   #centerPane .stage-overlay-top {gap:5px;padding-inline:7px}
   #centerPane #imageNote {display:none}
   #centerPane #copyImage {font-size:0;gap:0;padding:6px}
 }
 #lightbox .lightbox-bar {
-  background:#383a40ef;border-radius:13px;border:1px solid #ffffff15;box-shadow:0 9px 30px #0005;backdrop-filter:blur(18px)
+  background:#2c2e36f5;border-radius:13px;border:1px solid #ffffff15;box-shadow:0 9px 30px #0005;backdrop-filter:blur(18px)
 }
 #centerPane #copyImage,#lightbox #btnLbCopy {background:#ffffff08;border:0;color:#d4d5da;font-weight:450;border-radius:8px}
 #centerPane #copyImage:hover:enabled,#lightbox #btnLbCopy:hover {background:#ffffff10;color:#fff}
 #centerPane :is(#mainImage,.outgoing-image) {border-radius:5px;box-shadow:0 2px 6px #10111621,0 10px 28px #10111630}
 #centerPane #progressHud {background:#282a30f5;border:1px solid #ffffff16;border-radius:13px;box-shadow:0 7px 24px #0003}
-#progressHud .hud-fill {background:linear-gradient(90deg,#94a1ff,#93dfd2);transition:none}
+#progressHud .hud-fill {background:var(--accent);transition:none}
 #progressHud .hud-metric {font-size:12px;font-weight:500;color:var(--nai-gold)}
 #studioApp #rightPane {background:var(--panel);border:0;box-shadow:var(--top-light)}
 #studioApp #rightPane.wide {box-shadow:-16px 0 45px #17181c66}
@@ -448,7 +525,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   #leftPane {padding:4px 9px;gap:5px}
   .commandBar {gap:5px}
   #studioApp :is(.left-header,.stage-overlay-top,.right-header) {height:32px;min-height:32px}
-  #leftPane #promptCard {min-height:145px;--paper-pad:8px}
+  #leftPane #promptCard {min-height:124px;--paper-pad:8px}
   #leftPane #promptScroll {margin-block:6px}
   #leftPane #promptCard .prompt-toolbar {height:34px}
   #leftPane #promptCard .prompt-footer {padding-block:2px;min-height:29px}
@@ -457,6 +534,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   #rightPane .rail-actions {gap:0;margin:3px}
   #rightPane .rail-actions button {width:32px}
   #centerPane .stage-canvas {padding:3px 4px 5px}
+  #leftPane #rackBar .rkExpanded .rkStrip {max-height:62px}
   #leftPane #paramsScroll {bottom:105px;max-height:calc(100dvh - 120px)}
   #genRow button {height:36px}
 }
@@ -478,7 +556,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #resPresets .preset-btn i {display:block;flex:none;border:1.5px solid currentColor;border-radius:3px;opacity:.75}
 #resPresets .preset-btn b {font-size:13px;font-weight:550;color:var(--text);font-variant-numeric:tabular-nums}
 #resPresets .preset-btn:hover {background:var(--card-hover)}
-#resPresets .preset-btn.active {background:#5865f238;color:#c5cbff;border-color:#959efa9c;box-shadow:none}
+#resPresets .preset-btn.active {background:var(--selected);color:#c5cbff;border-color:#a9b8ff66;box-shadow:none}
 #resPresets .preset-btn.active i {background:#96a0ff30;opacity:1}
 @container (max-width:610px) {
   #paramsScroll #resPresets {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -491,13 +569,14 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
    accessibility. Customizable pickers use the same styles in every dialog. */
 #studioApp select,#studioApp #leftPane select,#leftPane .studioTools #mossSpeed,
 #rackEdit select,#kjPanel select,#sheet select {
-  appearance:none;background:#25272b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4.5 7 4.5 4.5L13.5 7' fill='none' stroke='%23c5c9d3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 8px center/15px no-repeat;
+  appearance:none;background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4.5 7 4.5 4.5L13.5 7' fill='none' stroke='%23c5c9d3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 8px center/15px no-repeat;
   color:var(--text);box-shadow:none;min-height:32px;min-width:0;border-radius:8px;border:1px solid #ffffff0a;
   text-align:left;padding:5px 27px 5px 10px;cursor:pointer;white-space:nowrap;text-overflow:ellipsis;
   font:450 13px/1.45 var(--ui);transition:background-color .18s,border-color .18s,box-shadow .18s;
 }
-#studioApp #leftPane .studioTools #mossSpeed {min-height:30px;background-color:var(--control);border:1px solid #ffffff24;box-shadow:var(--control-depth);border-radius:7px;font-size:12.5px}
-#studioApp #leftPane .studioTools #mossSpeed.fast {color:#c6f3e5;background-color:#334344;border-color:#82d5b94d}
+#studioApp #leftPane .studioTools #mossSpeed {min-height:30px;background-color:var(--tray);border:0;box-shadow:none;border-radius:7px;font-size:12.5px}
+#studioApp #leftPane .studioTools #mossSpeed.fast {color:var(--accent)}
+#studioApp #leftPane .studioTools #mossSpeed:hover:enabled {background-color:var(--control)}
 #studioApp #leftPane #rackLibrary select.rkFilter {padding-inline:7px 21px;background-position:right 4px center;font-size:12px}
 #studioApp #leftPane select:enabled:hover,#rackEdit select:enabled:hover,#kjPanel select:enabled:hover,#sheet select:enabled:hover {border-color:#ffffff2e}
 #studioApp #leftPane select:focus-visible,#rackEdit select:focus-visible,#kjPanel select:focus-visible,#sheet select:focus-visible {
@@ -523,7 +602,7 @@ select:disabled {opacity:.55;cursor:default}
     cursor:pointer;font:inherit;transition:background-color .13s
   }
   body :is(#studioApp,#rackEdit,#kjPanel,#sheet) select option:checked,
-  body #leftPane .studioTools #mossSpeed option:checked {color:#e5e8ff;background:#5865f234}
+  body #leftPane .studioTools #mossSpeed option:checked {color:#e5e8ff;background:var(--selected)}
   body :is(#studioApp,#rackEdit,#kjPanel,#sheet) select option:is(:hover,:focus-visible),
   body #leftPane .studioTools #mossSpeed option:is(:hover,:focus-visible) {background:var(--card-hover);color:white;outline:none}
   select option::checkmark {order:1;margin-left:auto;color:#b9c1ff;content:"✓";font-weight:600}
@@ -532,17 +611,16 @@ select:disabled {opacity:.55;cursor:default}
 }
 @keyframes picker-in {from {opacity:.55;transform:translateY(-3px)} to {opacity:1;transform:none}}
 /* Keep auxiliary controls in the same tone as the editing surface. */
-#paramsScroll :is(.num-stepper,.slider-row,.field-item,.lora-item) {box-shadow:none;border-color:#ffffff0d}
 #rackEdit :is(input,.rkField input),#rackLibrary .rkControls input.rkSearch,
 #kjPanel :is(input[type=text],textarea),#sheet :is(input:not([type=checkbox]),textarea),
-#studioApp #searchBox input {background-color:#25272b;color:var(--text);border-color:#ffffff0a}
-#paramsScroll .num-stepper input[type=number] {background-color:transparent}
+#studioApp #searchBox input {background-color:var(--field);color:var(--text);border-color:#ffffff0a}
+#paramsScroll .num-stepper input[type=number],#paramsScroll #seedInput {background:transparent;border:0;box-shadow:none}
 #promptCard .ac-row {font-size:14px;padding:7px 10px;gap:8px}
 #promptCard #acPopup {padding:5px}
 #promptCard .ac-row .ac-tag {font:500 14px/1.45 var(--ui)}
 #promptCard .ac-tag:not(.is-lora,.tag-cat-1,.tag-cat-3,.tag-cat-4) {color:var(--text)}
 #promptCard .ac-row .ac-zh {color:#bfc4cc;font-size:13px}
-#promptCard .ac-row.active {background:#5865f237;box-shadow:inset 2px 0 0 #96a1ff}
+#promptCard .ac-row.active {background:var(--selected);box-shadow:inset 2px 0 0 #96a1ff}
 #promptCard .ac-row:not(.active):hover {background:var(--card-hover)}
 #promptCard .ac-row.used {opacity:.68}
 #studioApp .touchWave {background:radial-gradient(#a7b2ff50,transparent 69%)}
