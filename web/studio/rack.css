@@ -162,56 +162,72 @@
    first line fully visible even when another category has many styles. */
 #leftPane #rackBar {
   --rk-mint:var(--jade);--rk-sun:var(--accent);
-  gap:3px;min-width:0;align-content:start
+  gap:0;min-width:0;padding:8px 9px;align-content:start;
+  background:var(--tray);border:1px solid #ffffff13;border-radius:9px;box-shadow:inset 0 1px 3px #16171b38
 }
-#leftPane #rackBar .rkBarLine {align-items:flex-start;gap:8px;--tint:var(--jade)}
+#leftPane #rackBar .rkBarLine {align-items:flex-start;gap:10px;--tint:var(--jade)}
 #leftPane #rackBar .rkBarLine[data-kind=character] {--tint:var(--iris)}
+#leftPane #rackBar .rkBarLine:not([hidden]) + .rkBarLine {
+  border-top:1px solid #ffffff13;margin-top:7px;padding-top:7px
+}
 #leftPane #rackBar .rkStrip {
-  flex:1 1 0;align-content:flex-start;flex-wrap:wrap;gap:3px 9px;
+  flex:1 1 0;align-content:flex-start;flex-wrap:wrap;gap:6px 7px;
   height:auto;max-height:28px;overflow:clip
 }
 #leftPane #rackBar .rkExpanded .rkStrip {
-  max-height:clamp(59px,17dvh,183px);overflow-x:hidden;overflow-y:auto;
+  max-height:clamp(62px,17dvh,198px);overflow-x:hidden;overflow-y:auto;
   scrollbar-width:thin;scrollbar-color:#b5bac138 transparent
 }
 #leftPane #rackBar :is(.rkBrowse,.rkFold) {
-  display:inline-flex;gap:4px;height:28px;width:52px;padding:0 3px;box-shadow:none;
-  color:var(--muted);border:0;background:none;border-radius:5px;font:500 12px/1 var(--ui)
+  display:inline-flex;gap:4px;height:28px;width:58px;padding:0 7px;box-shadow:none;
+  color:var(--muted);border:1px solid var(--edge);background:var(--surface);border-radius:6px;font:500 12px/1 var(--ui)
 }
-#leftPane #rackBar .rkBrowse {justify-content:space-between}
-#leftPane #rackBar .rkBrowse svg {width:14px;height:14px;color:#969aa6}
-#leftPane #rackBar .rkBrowse:hover {color:var(--tint);background:#ffffff0a}
-#leftPane #rackBar .rkFold {width:50px;gap:7px;color:var(--accent);background:#aeb8ff0c;font-variant-numeric:tabular-nums}
-#leftPane #rackBar .rkFold:hover {background:#aeb8ff1c}
+#leftPane #rackBar .rkBrowse {
+  justify-content:space-between;color:var(--tint);
+  background:color-mix(in srgb,var(--tint) 9%,var(--tray));border-color:color-mix(in srgb,var(--tint) 24%,transparent)
+}
+#leftPane #rackBar .rkBrowse svg {width:14px;height:14px}
+#leftPane #rackBar .rkBrowse:hover {background:color-mix(in srgb,var(--tint) 17%,var(--tray));border-color:var(--tint)}
+#leftPane #rackBar .rkFold {width:52px;gap:6px;color:#c9cffd;font-variant-numeric:tabular-nums}
+#leftPane #rackBar .rkFold:hover {background:var(--control-hover)}
 #leftPane #rackBar .rkFold:after {
   content:"";width:5px;height:5px;transform:rotate(45deg);margin-bottom:3px;
   border:solid currentColor;border-width:0 1.5px 1.5px 0;transition:transform .16s
 }
 #leftPane #rackBar .rkFold[aria-expanded=true]:after {transform:rotate(225deg);margin:3px 0 0}
+/* A name toggles the LoRA. The separated number is a drag handle. */
 #leftPane #rackBar .rkChip {
-  height:28px;flex:none;width:max-content;min-width:0;max-width:100%;border:0;border-radius:5px;
-  background:transparent;color:#989ca7;font:400 13px/1.3 var(--ui);transition:background-color .16s,color .16s
+  height:28px;flex:none;width:max-content;min-width:0;max-width:100%;border-radius:6px;
+  border:1px dashed #5b5d67;background:#2c2e35;color:#abaebb;font:400 12.5px/1.3 var(--ui);
+  transition:background-color .16s,border-color .16s,color .16s
 }
-#leftPane #rackBar .rkChip.rkOn {color:var(--label)}
-#leftPane #rackBar .rkChip.rkSolo {box-shadow:inset 0 0 0 1px var(--accent)}
-#leftPane #rackBar .rkChip:is(:hover,:focus-within) {background:#ffffff0b;color:var(--text)}
-#leftPane #rackBar .rkChip button {font:inherit;border:0;padding:0 5px;box-shadow:none;background:transparent;color:inherit}
-#leftPane #rackBar .rkChip .rkLabel {flex:1 1 auto;max-width:none;min-width:0;padding:0 3px 0 6px}
+#leftPane #rackBar .rkChip.rkOn {
+  color:#eff0f5;background:#3b3d46;border:1px solid #565963;box-shadow:var(--control-depth)
+}
+#leftPane #rackBar .rkChip.rkSolo {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#leftPane #rackBar .rkChip:is(:hover,:focus-within) {background:var(--control-hover);border-color:#808591;color:white}
+#leftPane #rackBar .rkChip button {font:inherit;border:0;padding:0 6px;box-shadow:none;background:transparent;color:inherit}
+#leftPane #rackBar .rkChip .rkLabel {flex:1 1 auto;max-width:none;min-width:0;padding:0 7px}
 #leftPane #rackBar .rkLabel:before {
   box-sizing:border-box;width:6px;height:6px;background:transparent;
   border:1px solid currentColor;vertical-align:2px;margin-right:6px;box-shadow:none
 }
 #leftPane #rackBar .rkOn .rkLabel:before {background:var(--tint);border-color:var(--tint)}
 #leftPane #rackBar .rkCharacter .rkLabel:before {border-radius:1px;transform:rotate(45deg)}
-#leftPane #rackBar .rkChip .rkDial {min-width:36px;font-size:12px;font-weight:550;font-variant-numeric:tabular-nums}
-#leftPane #rackBar .rkOn .rkDial {color:var(--tint)}
-#leftPane #rackBar .rkChip .rkDial:hover {background:#ffffff0d}
+#leftPane #rackBar .rkChip .rkDial {
+  min-width:38px;border-left:1px solid #ffffff21;font-size:12px;font-weight:550;
+  font-variant-numeric:tabular-nums;background:#17191f26
+}
+#leftPane #rackBar .rkOn .rkDial {color:var(--tint);background:color-mix(in srgb,var(--tint) 8%,#292b31)}
+#leftPane #rackBar .rkChip .rkDial:hover {color:var(--tint);background:color-mix(in srgb,var(--tint) 16%,#292b31)}
 #leftPane #rackBar .rkChip .rkDial.rkMoving {color:var(--bg);background:var(--tint)}
 @container (max-width:470px) {
-  #leftPane #rackBar .rkBarLine {gap:3px}
+  #leftPane #rackBar {padding:6px}
+  #leftPane #rackBar .rkBrowse {width:50px;padding:0 4px}
+  #leftPane #rackBar .rkBarLine {gap:5px}
   #leftPane #rackBar .rkStrip {column-gap:3px}
   #leftPane #rackBar .rkChip {font-size:12px}
-  #leftPane #rackBar .rkFold {width:42px}
+  #leftPane #rackBar .rkFold {width:42px;padding:0 3px}
 }
 
 #leftPane #rackLibrary .rkCombos {gap:4px;overflow:auto;scrollbar-width:thin}

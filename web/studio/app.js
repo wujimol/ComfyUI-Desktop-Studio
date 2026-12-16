@@ -186,6 +186,8 @@
     close:"M6 6l12 12M6 18 18 6", clock:"M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 7v5l3 2",
     list:"M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5",
     layers:"M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
+    erase:"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7",
+    pasteRun:"M8 5H4v16h7M16 5h4v5M8 3h8v4H8zM15 12l7 4.5-7 4.5z",
     stop:"M5 5h14v14H5z",paste:"M8 5H4v16h16V5h-4M8 3h8v4H8zM8 12h8M8 16h5",
     focus:"M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5",
     copy:"M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2M15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2",reuse:"M4 11a8 8 0 1 1 1 6M3 5v7h7",

@@ -4,6 +4,9 @@
   --bg:#24252a; --panel:#2c2d32; --surface:#323339; --float:#414248;
   --card:#3b3c43; --card-hover:#494b53;
   --top-light:inset 0 1px 0 #ffffff09;
+  --control:#40424b; --control-hover:#4c4f5a; --edge:#ffffff1c;
+  --control-depth:inset 0 1px 0 #ffffff09,0 1px 2px #14151a38;
+  --tray:#26272d; --toolbar:#2b2c33;
   --lift:var(--top-light),0 2px 4px #12131924,0 6px 16px #12131912;
   --shadow-menu:var(--top-light),0 3px 8px #14151a38,0 16px 40px #14151a57;
   --nai-deep:#27292d; --nai-gold:#bec6ff; --lavender:#cec1ff;
@@ -44,14 +47,17 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #leftPane .brand svg {width:20px;height:20px;filter:none}
 #leftPane .brand:hover svg {animation:draw-nib .52s var(--ease)}
 #leftPane .brand small {font:550 10px/1 var(--ui);letter-spacing:.21em;color:#aeb0bb}
-#leftPane .header-right {gap:3px}
+#leftPane .header-right {gap:6px}
 #statusBadge {order:-1;background:none;box-shadow:none;border:none;font-weight:450;color:var(--muted)}
 #statusDot {width:6px;height:6px}
 #leftPane .header-right :is(button,a),#studioApp .mini-tool,.rail-actions button {
   padding:5px;color:var(--muted);border:none;background:transparent;box-shadow:none;border-radius:7px
 }
-#studioApp :is(.header-right,.editor-bar,.rail-actions,.right-header,.stage-tools) :is(button,a):enabled:hover,
-#studioApp .header-right a:hover {color:var(--text);background-color:#ffffff0d}
+#leftPane .header-right :is(button,a) {
+  color:#d5d7df;background:#373941;border:1px solid #ffffff13;border-radius:6px
+}
+#studioApp :is(.header-right,.rail-actions,.right-header,.stage-tools) :is(button,a):enabled:hover,
+#studioApp .header-right a:hover {color:var(--text);background-color:var(--control-hover)}
 #paneResizer {width:6px;background:var(--bg)}
 #paneResizer .resizer-pill {width:2px;height:40px;background:#ffffff24}
 #paneResizer:is(:hover,.dragging) .resizer-pill {height:64px;background:var(--accent)}
@@ -62,29 +68,29 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   container:studio-tools / inline-size
 }
 #leftPane .studioTools #mossBar {min-width:0;gap:9px;flex:0 1 auto}
-#leftPane .studioTools .toolCaption {font:450 12px/1 var(--ui);white-space:nowrap;color:var(--muted)}
+#leftPane .studioTools .toolCaption {font:500 12px/1 var(--ui);white-space:nowrap;color:#c7c9d4}
 #leftPane .studioTools label.toolCaption {margin-left:8px}
 #leftPane .studioTools #mossModels {
-  flex:none;align-items:center;gap:2px;padding:2px;border:none;background:var(--bg);border-radius:7px;box-shadow:none
+  flex:none;align-items:center;gap:2px;padding:1px;border:1px solid #ffffff1a;background:var(--tray);border-radius:7px;box-shadow:var(--top-light)
 }
 #leftPane .studioTools #mossModels button {
   font:500 13px/1.2 var(--ui);height:28px;min-width:42px;padding:0 10px;border-radius:5px
 }
-#leftPane .studioTools #mossModels button[aria-pressed=true] {background:var(--float);color:var(--text);box-shadow:var(--top-light)}
-#leftPane .studioTools #mossModels button:only-child {padding:0 12px;color:var(--label);background:var(--surface)}
+#leftPane .studioTools #mossModels button[aria-pressed=true] {background:#494c5a;color:var(--text);box-shadow:var(--top-light)}
+#leftPane .studioTools #mossModels button:only-child {padding:0 14px;color:var(--text);background:var(--control)}
 #leftPane .studioTools #mossSpeed {flex:0 1 138px;height:32px;width:138px}
 #leftPane .studioTools #mossSpeed option,.rkFilter option,.rkPicker option {background:var(--float);color:var(--text)}
-#rackActions {display:flex;align-items:center;gap:3px;flex:none;margin-left:auto}
+#rackActions {display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
 #rackActions .rkIcon {
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;min-width:29px;
-  background:none;box-shadow:none;color:var(--muted);border:0;border-radius:6px;padding:0 6px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;min-width:32px;
+  background:#393b43;box-shadow:var(--control-depth);color:var(--label);border:1px solid var(--edge);border-radius:7px;padding:0 6px;
   font:500 13px/1 var(--ui);cursor:pointer
 }
-#rackActions .rkBrowse {padding-inline:9px;color:var(--label);background:var(--surface);margin-right:3px}
+#rackActions .rkBrowse {padding-inline:10px;color:#d6dbff;background:#3e435c;border-color:#a8b2ff4a;margin-right:2px}
 #rackActions .rkIcon svg {width:16px;height:16px;stroke-width:1.7;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #rackActions .rkIcon[aria-pressed=true] {background:#ffbf7517;color:#f2c998}
 #rackActions .rkIcon:disabled {opacity:.36;cursor:default}
-#rackActions .rkIcon:enabled:hover {background:var(--float);color:var(--text)}
+#rackActions .rkIcon:enabled:hover {background:var(--control-hover);color:var(--text);border-color:#ffffff40}
 @container studio-tools (max-width:565px) {
   #leftPane .studioTools .toolCaption {display:none}
   #leftPane .studioTools #mossBar {gap:6px}
@@ -92,55 +98,62 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 }
 @container studio-tools (max-width:425px) {
   #rackActions .rkBrowse {font-size:0;gap:0;margin:0;padding:0 5px}
-  #rackActions {gap:0}
+  #rackActions {gap:4px}
+  #rackActions .rkIcon {min-width:27px;padding:0 4px}
   #leftPane .studioTools #mossModels button {min-width:27px;padding:0 5px}
   #leftPane .studioTools #mossSpeed {min-width:76px}
 }
 
+/* Full-width toolbar and status strip frame one continuous writing surface. */
 #leftPane #promptCard {
-  min-height:142px;padding:0 13px;gap:11px;overflow:visible;
-  background:var(--surface);border:1px solid #ffffff09;border-radius:9px;box-shadow:var(--lift);
+  --paper-pad:13px;min-height:153px;padding:0;gap:0;overflow:visible;
+  background:var(--surface);border:1px solid #ffffff20;border-radius:10px;box-shadow:var(--lift);
   transition:border-color .2s,box-shadow .2s
 }
-#leftPane #promptCard:focus-within {border-color:#acb6ff38;box-shadow:var(--lift)}
+#leftPane #promptCard:focus-within {border-color:#acb6ff63;box-shadow:var(--lift)}
 #promptCard .prompt-toolbar {
   display:flex;flex:none;min-width:0;align-items:center;justify-content:flex-start;
-  gap:12px;height:43px;padding:0;margin:0;border-bottom:var(--line)
+  gap:11px;height:46px;padding:0 10px;margin:0;background:var(--toolbar);
+  border-bottom:1px solid #ffffff15;border-radius:9px 9px 0 0
 }
 #promptCard .prompt-tabs {
-  position:relative;display:flex;align-items:stretch;align-self:stretch;flex:none;gap:0;
-  margin:0;padding:0;border:none;box-shadow:none;background:none;border-radius:0
+  position:relative;display:flex;align-items:stretch;align-self:center;flex:none;gap:0;
+  height:32px;margin:0;padding:2px;border:1px solid #ffffff16;
+  box-shadow:inset 0 1px 2px #17181c55;background:#212229;border-radius:7px
 }
 #promptCard .prompt-tab {
-  white-space:nowrap;min-width:48px;padding:0 8px;height:auto;border-radius:0;
-  font:500 13px/1.25 var(--ui);color:var(--muted)
+  white-space:nowrap;min-width:51px;padding:0 8px;height:auto;border-radius:5px;
+  font:500 13px/1.25 var(--ui);color:#bec1cb
 }
-#promptCard .prompt-tab.active {color:var(--text);font-weight:600}
-#promptCard .prompt-tab:hover {color:var(--text)}
+#promptCard .prompt-tab.active {color:#f4f5ff;font-weight:600}
+#promptCard .prompt-tab:hover {color:white}
 #promptCard .glide {
-  inset:auto auto -1px 0;width:50%;height:2px;pointer-events:none;
-  border-radius:2px;box-shadow:none;border:0;background:var(--accent)
+  inset:2px auto 2px 2px;width:calc(50% - 2px);height:auto;pointer-events:none;
+  border-radius:5px;box-shadow:inset 0 0 0 1px #aeb9ff4f;border:none;background:#484f79
 }
-#promptCard .prompt-tabs:has(.tab-neg.active) .glide {background:#f698a8}
-#promptCard .tab-neg.active {color:#ffb1bc}
-#promptCard .editor-bar,#promptCard .prompt-actions {display:flex;flex:none;align-items:center;gap:2px;margin:0;flex-wrap:nowrap}
+#promptCard .prompt-tabs:has(.tab-neg.active) .glide {background:#69414f;box-shadow:inset 0 0 0 1px #ffadc34d}
+#promptCard .tab-neg.active {color:#ffe1e9}
+#promptCard .editor-bar,#promptCard .prompt-actions {display:flex;flex:none;align-items:center;gap:6px;margin:0;flex-wrap:nowrap}
 #promptCard .editor-bar {margin-left:auto}
-#promptCard .prompt-actions {padding-left:8px;border-left:1px solid #ffffff14}
+#promptCard .prompt-actions {padding-left:11px;border-left:1px solid #ffffff24}
 #promptCard .ghost-btn,#promptCard #expandPrompt,#promptCard .editor-bar button,#leftPane #tagFold {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  background:none;border:0;box-shadow:none;border-radius:5px;color:var(--muted);
-  white-space:nowrap;height:28px;min-height:0;padding:0 7px;font:450 12px/1.2 var(--ui)
+  background:#393b44;border:1px solid var(--edge);box-shadow:var(--control-depth);border-radius:6px;color:#e1e3eb;
+  white-space:nowrap;height:29px;min-height:0;padding:0 8px;font:450 12px/1.2 var(--ui)
 }
 #promptCard .editor-bar button:is(.active,.kjOn),#promptCard #expandPrompt[aria-pressed=true],#leftPane #tagFold[aria-expanded=true] {
-  color:var(--accent);background:#aeb8ff13
+  color:#d7ddff;background:#414765;border-color:#9faaff6b
 }
-#promptCard :is(.ghost-btn,#expandPrompt,.editor-bar button):hover,#leftPane #tagFold:hover {background:#ffffff0d;color:var(--text)}
-#promptCard #btnClearPrompt:hover {color:#ffaba6}
+#promptCard :is(.ghost-btn,#expandPrompt,.editor-bar button):hover,#leftPane #tagFold:hover {
+  border-color:#ffffff3d;background:var(--control-hover);color:white
+}
+#promptCard #btnClearPrompt:hover {color:#ffc4c5;background:#54383f;border-color:#ff90945c}
+#promptCard :is(.ghost-btn,#expandPrompt,.editor-bar button):active,#leftPane #tagFold:active {box-shadow:inset 0 2px 4px #1213194a}
 #promptCard .prompt-toolbar svg {width:15px;height:15px}
 #promptCard #expandPrompt svg {width:16px;height:16px}
-#promptCard #searchBox {flex:none;min-width:0;margin:0}
+#promptCard #searchBox {flex:none;min-width:0;margin:7px var(--paper-pad) 0}
 #promptCard #searchBox input {min-width:0;flex:1}
-#promptScroll {scrollbar-width:thin;scrollbar-color:#ffffff24 transparent;scroll-padding:12px;min-width:0}
+#promptScroll {margin:11px var(--paper-pad);scrollbar-width:thin;scrollbar-color:#ffffff24 transparent;scroll-padding:12px;min-width:0}
 #leftPane #prefixArea {border-bottom:1px solid #ffffff18;padding-bottom:10px;margin-bottom:12px}
 #leftPane #prefixArea:focus-within {border-color:#aebaff66}
 #promptCard :is(#promptEditor,#pigment,#prefixEditor,#prefixPigment) {
@@ -166,8 +179,8 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #promptCard .weight.negative {color:#ff99a9}
 #promptCard .weight-value {opacity:.85}
 #promptCard .prompt-footer {
-  display:flex;flex:none;gap:12px;min-width:0;align-items:center;padding:5px 0;
-  border-top:var(--line);min-height:36px;font:400 11.5px/1.35 var(--ui);color:#a9adba
+  display:flex;flex:none;gap:14px;min-width:0;align-items:center;padding:6px var(--paper-pad);
+  background:var(--toolbar);border-radius:0 0 9px 9px;border-top:1px solid #ffffff15;min-height:37px;font:400 11.5px/1.35 var(--ui);color:#a9adba
 }
 #promptCard :is(.prompt-hint,.tok-count) {color:inherit;font:inherit;white-space:nowrap}
 #promptCard .prompt-hint {flex:0 1 auto}
@@ -176,34 +189,34 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #promptCard .prompt-footer:has(#editorStatus:not(:empty)) .prompt-hint {display:none}
 #promptCard .inline-chk {display:inline-flex;align-items:center;font:450 12px/1.3 var(--ui);color:var(--muted);gap:6px;white-space:nowrap;cursor:pointer}
 #promptCard .inline-chk input {width:13px;height:13px;margin:0;cursor:pointer}
-#leftPane #tagFold:not([hidden]) {flex:none;height:25px;padding:0 5px;font-size:12px}
+#leftPane #tagFold:not([hidden]) {flex:none;height:25px;padding:0 8px;font-size:12px}
 #promptCard .tok-track {flex:0 1 64px;height:3px;margin-left:auto;background-color:#ffffff12;min-width:12px}
 #promptCard .tok-fill {background:var(--jade)}
 #promptCard .tok-count {font-variant-numeric:tabular-nums}
 #promptCard #acPopup,#ctxMenu {border:1px solid #ffffff16;border-radius:9px;background:var(--float);box-shadow:var(--shadow-menu)}
 #promptCard .ac-row {border:0;border-radius:6px;font:13px/1.5 var(--ui)}
 #promptCard .ac-row:is(:hover,.active) {background:#ffffff0e}
-@container (max-width:590px) {
-  #promptCard .prompt-toolbar {gap:6px}
-  #promptCard .editor-bar button {width:29px;padding:0;gap:0;font-size:0}
+@container (max-width:635px) {
+  #promptCard .prompt-toolbar {gap:8px}
+  #promptCard .editor-bar button {width:30px;padding:0;gap:0;font-size:0}
   #promptCard .editor-bar button svg {width:16px;height:16px}
   #promptCard .prompt-footer .prompt-hint {display:none}
 }
-@container (max-width:440px) {
-  #promptCard .prompt-actions,#promptCard .editor-bar {gap:0}
-  #promptCard .prompt-toolbar {gap:3px}
-  #promptCard .prompt-tab {min-width:38px;padding-inline:5px}
-  #promptCard .prompt-actions {padding:0;border:none}
-  #promptCard .prompt-actions :is(.ghost-btn,#expandPrompt) {padding-inline:5px}
-  #promptCard .prompt-footer {gap:7px}
+@container (max-width:505px) {
+  #promptCard .prompt-actions .ghost-btn {font-size:0;gap:0;width:30px;padding:0}
+  #promptCard .prompt-actions {padding-left:7px}
+  #promptCard .prompt-tab {min-width:40px;padding-inline:5px}
+  #promptCard .prompt-footer {gap:8px}
   #promptCard .tok-track {display:none}
   #promptCard .tok-count {margin-left:auto}
 }
-@container (max-width:365px) {
-  #leftPane #promptCard {padding-inline:7px}
-  #promptCard .editor-bar button {width:25px}
+@container (max-width:395px) {
+  #leftPane #promptCard {--paper-pad:8px}
+  #promptCard .prompt-actions,#promptCard .editor-bar {gap:4px}
+  #promptCard .prompt-toolbar {padding:0 6px;gap:6px}
+  #promptCard .prompt-actions {padding:0;border:none}
+  #promptCard .editor-bar button,#promptCard .prompt-actions :is(.ghost-btn,#expandPrompt) {width:26px;padding:0;height:27px}
   #promptCard .prompt-tab {min-width:33px;padding-inline:3px;font-size:12px}
-  #promptCard .prompt-actions :is(.ghost-btn,#expandPrompt) {padding-inline:4px;font-size:11.5px}
   #promptCard .prompt-footer {flex-wrap:wrap;row-gap:3px}
 }
 #studioApp.writing #leftPane {width:min(72vw,1140px);max-width:calc(100vw - 210px)}
@@ -218,46 +231,55 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   #studioApp.writing #leftPane {width:100%;max-width:100%}
 }
 
-/* Keep the drawer anchored to the entire workbench even when the
-   summaries and generation controls share a single line. */
+/* The settings open above both rows. Each action keeps its own slot
+   while running, cancelling, or showing step progress. */
 .commandBar {
   position:relative;z-index:6;flex:none;display:grid;align-items:center;
-  grid-template-columns:minmax(0,1fr) clamp(235px,32cqi,300px);gap:14px;min-width:0
+  grid-template-columns:minmax(0,1fr);gap:10px;min-width:0
 }
 #leftPane #paramsDrawer {position:static;z-index:auto;margin:0;min-width:0;min-height:0;height:auto;padding:0;overflow:visible}
-#leftPane #paramDock {margin:0;gap:3px;background:transparent;padding:0;border:0;box-shadow:none;border-radius:0}
+#leftPane #paramDock {margin:0;gap:8px;background:none;padding:0;border:0;box-shadow:none;border-radius:0}
 #leftPane #paramDock .dock-btn {
-  background:transparent;border:0;border-radius:6px;gap:2px;min-height:48px;padding:4px 2px;box-shadow:none;
-  transition:background-color .18s,color .16s
+  background:#363840;border:1px solid var(--edge);border-radius:8px;gap:2px;
+  min-height:51px;padding:5px 6px;box-shadow:var(--control-depth);
+  transition:background-color .16s,border-color .16s,box-shadow .16s
 }
 #paramDock .dock-btn .dock-name,#paramDock .dock-btn.has-val .dock-name {
-  color:var(--muted);display:flex;align-items:center;justify-content:center;gap:5px;font:450 12px/1.35 var(--ui)
+  color:#c6c9d3;display:flex;align-items:center;justify-content:center;gap:5px;font:450 12px/1.35 var(--ui)
 }
-#paramDock .dock-btn .dock-name svg {width:13px;height:13px;color:var(--muted)}
+#paramDock .dock-btn .dock-name svg {width:14px;height:14px;color:#bfc7e6}
 #paramDock .dock-btn .dock-val,#paramDock .dock-btn.has-val .dock-val {
-  color:var(--label);font:500 12.5px/1.4 var(--ui);font-variant-numeric:tabular-nums
+  color:var(--text);font:550 13px/1.35 var(--ui);font-variant-numeric:tabular-nums
 }
-#leftPane #paramDock .dock-btn:hover {background:var(--surface)}
-#leftPane #paramDock .dock-btn.active {background:var(--card)!important}
-#leftPane #paramDock .dock-btn.active :is(.dock-name,.dock-val,svg) {color:var(--text)}
-#leftPane #paramDock .dock-btn.active:after {height:2px;bottom:0;background:var(--accent)}
+#leftPane #paramDock .dock-btn:hover {background:var(--control);border-color:#ffffff35}
+#leftPane #paramDock .dock-btn.active {
+  background:#404665!important;border-color:#8998ffac!important;box-shadow:var(--top-light)
+}
+#leftPane #paramDock .dock-btn.active :is(.dock-name,.dock-val,svg) {color:#f0f2ff}
+#leftPane #paramDock .dock-btn.active:after {display:none}
+@container (min-width:560px) {
+  #leftPane #paramDock .dock-btn:after {
+    content:"";display:block;position:absolute;right:11px;top:50%;width:6px;height:6px;
+    border:solid #a9adbb;border-width:1.5px 1.5px 0 0;border-radius:0;
+    transform:translateY(-25%) rotate(-45deg);background:none;animation:none;transition:transform .2s var(--ease)
+  }
+  #leftPane #paramDock .dock-btn.active:after {transform:translateY(-75%) rotate(135deg);border-color:#ced5ff}
+}
 #leftPane #genRow {
-  min-width:0;gap:6px;margin:0;grid-template-columns:40px 40px minmax(0,1fr);
-  grid-template-areas:"paste stop run";align-items:center
+  min-width:0;gap:8px;margin:0;grid-template-columns:minmax(0,1fr) 46px 112px;
+  grid-template-areas:"run stop paste";align-items:center
 }
-#genRow #btnPasteGen {grid-area:paste;color:var(--label)}
+#genRow #btnPasteGen {grid-area:paste;color:#e8eaff}
+#genRow #btnPasteGen .pasteGenLabel {font:500 13px/1 var(--ui)}
 #genRow #stopBtn {grid-area:stop}
 #genRow #btnGenerate {grid-area:run}
 #genRow #genLabel {min-width:0;overflow:hidden;text-overflow:ellipsis}
-@container (max-width:639px) {
-  .commandBar {grid-template-columns:minmax(0,1fr);gap:8px}
-  #leftPane #genRow {grid-template-columns:minmax(0,1fr) 40px minmax(146px,51%)}
-  #genRow #btnPasteGen:after {content:"粘贴生图";font:500 13px/1 var(--ui)}
-  #leftPane #paramDock .dock-btn {min-height:41px;padding-block:2px}
-}
-@container (max-width:360px) {
-  #leftPane #genRow {grid-template-columns:38px 38px minmax(0,1fr)}
-  #genRow #btnPasteGen:after {content:none}
+@container (max-width:529px) {
+  #leftPane #genRow {grid-template-columns:minmax(0,1fr) 42px 42px;gap:6px}
+  #genRow #btnPasteGen .pasteGenLabel {display:none}
+  #leftPane #paramDock {gap:5px}
+  #leftPane #paramDock .dock-btn {min-height:45px;padding:4px 1px}
+  #leftPane #paramDock .dock-btn .dock-val {font-size:12px}
 }
 @container (max-width:390px) {
   #paramDock .dock-btn .dock-name svg {display:none}
@@ -300,15 +322,15 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #genRow #btnGenerate.running:before {background:#ffffff23;transition:transform .12s ease-out}
 #genRow #stopBtn:enabled {box-shadow:inset 0 0 0 1px #ff909459}
 @keyframes busy-loop {to{transform:rotate(360deg)}}
-#genRow button:not(#btnGenerate) {border:0;border-radius:7px;background-color:var(--card);box-shadow:var(--top-light)}
-#genRow #stopBtn:disabled {background:var(--surface);box-shadow:none;color:var(--muted);opacity:.5}
-#genRow #btnPasteGen {gap:6px}
-#genRow button {height:44px}
+#genRow button:not(#btnGenerate) {border:1px solid var(--edge);border-radius:8px;background-color:var(--control);box-shadow:var(--control-depth)}
+#genRow #stopBtn:disabled {background:var(--surface);box-shadow:none;color:var(--muted);opacity:.62}
+#genRow #btnPasteGen {gap:7px}
+#genRow button {height:46px}
 #genRow #stopBtn:enabled {background:#de4254;color:#fff}
 #genRow button:not(#btnGenerate):hover:enabled {background-color:var(--card-hover)}
 #genRow #stopBtn:hover:enabled {background:#ed5567}
 #genRow #btnGenerate {
-  background:var(--primary);color:white;border-radius:7px;font-weight:600;font-size:15px;letter-spacing:.04em;
+  background:var(--primary);color:white;border-radius:8px;font-weight:600;font-size:16px;letter-spacing:.04em;
   box-shadow:inset 0 1px #ffffff30;transition:background .2s,box-shadow .22s;transform:none
 }
 #genRow #btnGenerate:hover:enabled {background:#4e59da;box-shadow:0 4px 16px #6476ff24}
@@ -379,24 +401,28 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 }
 @keyframes draw-nib {35% {transform:translate(-1px,2px) rotate(-12deg)} 70% {transform:translate(2px,-1px) rotate(4deg)}}
 @keyframes pen-glint {45% {transform:rotate(18deg) scale(1.12)}}
-@media(min-width:761px) and (max-height:535px) {
+@media(min-width:761px) and (max-height:570px) {
   #leftPane {overflow-y:auto}
 }
 @media(max-height:720px) {
-  #leftPane {gap:6px;padding-bottom:8px}
+  #leftPane {gap:7px;padding-bottom:8px}
+  .commandBar {gap:7px}
   #leftPane #promptCard .prompt-toolbar {height:35px}
-  #leftPane #promptCard .prompt-footer {padding:2px 0;min-height:29px}
+  #leftPane #promptCard .prompt-footer {padding-block:2px;min-height:29px}
   #studioApp :is(.left-header,.stage-overlay-top,.right-header) {height:38px;min-height:38px}
-  #leftPane #promptCard {gap:6px;padding-block:0;min-height:112px}
+  #leftPane #promptCard {min-height:124px}
+  #leftPane #promptScroll {margin-block:6px}
   #leftPane #paramDock .dock-btn {min-height:40px;padding-block:3px}
   #genRow button {height:38px}
-  #leftPane #rackBar .rkExpanded .rkStrip {max-height:clamp(59px,12dvh,90px)}
+  #leftPane #rackBar .rkExpanded .rkStrip {max-height:62px}
   #centerPane .stage-canvas {padding:6px 8px 8px}
 }
 @media(max-width:760px) {
   #leftPane {padding:4px 9px;gap:5px}
+  .commandBar {gap:5px}
   #studioApp :is(.left-header,.stage-overlay-top,.right-header) {height:32px;min-height:32px}
-  #leftPane #promptCard {min-height:145px;gap:5px;padding:0 7px}
+  #leftPane #promptCard {min-height:145px;--paper-pad:8px}
+  #leftPane #promptScroll {margin-block:6px}
   #leftPane #promptCard .prompt-toolbar {height:34px}
   #leftPane #promptCard .prompt-footer {padding-block:2px;min-height:29px}
   #rightPane:not(.dual):not(.wide) .historyTitle {display:none}
@@ -443,8 +469,8 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   text-align:left;padding:5px 27px 5px 10px;cursor:pointer;white-space:nowrap;text-overflow:ellipsis;
   font:450 13px/1.45 var(--ui);transition:background-color .18s,border-color .18s,box-shadow .18s;
 }
-#studioApp #leftPane .studioTools #mossSpeed {background-color:var(--surface);border:1px solid #ffffff0e;border-radius:6px;font-size:12.5px}
-#studioApp #leftPane .studioTools #mossSpeed.fast {color:#ade3d3}
+#studioApp #leftPane .studioTools #mossSpeed {background-color:var(--control);border:1px solid #ffffff24;box-shadow:var(--control-depth);border-radius:7px;font-size:12.5px}
+#studioApp #leftPane .studioTools #mossSpeed.fast {color:#c6f3e5;background-color:#334344;border-color:#82d5b94d}
 #studioApp #leftPane #rackLibrary select.rkFilter {padding-inline:7px 21px;background-position:right 4px center;font-size:12px}
 #studioApp #leftPane select:enabled:hover,#rackEdit select:enabled:hover,#kjPanel select:enabled:hover,#sheet select:enabled:hover {border-color:#ffffff2e}
 #studioApp #leftPane select:focus-visible,#rackEdit select:focus-visible,#kjPanel select:focus-visible,#sheet select:focus-visible {

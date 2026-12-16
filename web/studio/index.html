@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
   <link rel="stylesheet" href="/studio/assets/silk.css?v=4.1.0" />
   <link rel="stylesheet" href="/studio/assets/kj.css?v=3.7.0" />
-  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.2.0" />
+  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.2.1" />
   <link rel="stylesheet" href="/studio/assets/figtree.css?v=4.1.2" />
-  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.2.0" />
+  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.2.1" />
 </head>
 <body>
   <div id="studioApp">
@@ -52,8 +52,8 @@
             <button id="findOpen" title="搜索提示词 Ctrl + F" data-icon="search"></button>
           </div>
           <div class="prompt-actions">
-            <button class="ghost-btn" id="btnPastePrompt" type="button" title="从剪贴板粘贴">粘贴</button>
-            <button class="ghost-btn" id="btnClearPrompt" type="button" title="清空当前框">清空</button>
+            <button class="ghost-btn" id="btnPastePrompt" type="button" data-icon="paste" title="粘贴到提示词，不生成">粘贴</button>
+            <button class="ghost-btn" id="btnClearPrompt" type="button" data-icon="erase" title="清空当前框">清空</button>
             <button id="expandPrompt" type="button" data-icon="expand" title="展开提示词编辑区" aria-pressed="false" aria-controls="promptScroll"></button>
           </div>
         </div>
@@ -356,7 +356,7 @@
           <span id="genLabel" aria-live="polite">生成</span>
         </button>
         <button id="stopBtn" disabled title="取消当前生成" aria-label="取消当前生成" data-icon="stop"></button>
-        <button class="btn-paste-gen" id="btnPasteGen" type="button" aria-label="粘贴生图" title="一键读取剪贴板并直接生成" data-icon="paste"></button>
+        <button class="btn-paste-gen" id="btnPasteGen" type="button" aria-label="粘贴生图" title="一键读取剪贴板并直接生成" data-icon="pasteRun"><span class="pasteGenLabel">粘贴生图</span></button>
       </div>
       </footer>
     </aside>
@@ -507,6 +507,6 @@
   <script src="/studio/assets/tag-ranking.js?v=4.1.0"></script>
   <script src="/studio/assets/rack.js?v=4.2.0"></script>
   <script src="/studio/assets/kj.js?v=4.1.0"></script>
-  <script src="/studio/assets/app.js?v=4.2.0"></script>
+  <script src="/studio/assets/app.js?v=4.2.1"></script>
 </body>
 </html>
