@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
   <link rel="stylesheet" href="/studio/assets/silk.css?v=4.1.0" />
   <link rel="stylesheet" href="/studio/assets/kj.css?v=3.7.0" />
-  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.2.1" />
+  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.2.2" />
   <link rel="stylesheet" href="/studio/assets/figtree.css?v=4.1.2" />
-  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.2.1" />
+  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.2.2" />
 </head>
 <body>
   <div id="studioApp">
@@ -18,7 +18,16 @@
     <aside class="left-pane" id="leftPane">
       <!-- Top Mode & Status Bar -->
       <header class="left-header">
-        <div class="brand"><i data-icon="nib"></i>画室 <small>STUDIO</small></div>
+        <div class="brand" aria-label="画室"><i data-icon="nib"></i><span>画室</span><small>STUDIO</small></div>
+        <div class="studioTools">
+          <div class="moss-bar hidden" id="mossBar" role="group" aria-label="MOSS 模型与加速">
+            <span class="toolCaption">模型</span>
+            <div id="mossModels" role="group" aria-label="切换底模"></div>
+            <label class="toolCaption" for="mossSpeed">加速</label>
+            <select id="mossSpeed" aria-label="加速方案"></select>
+          </div>
+          <div id="rackActions" role="group" aria-label="LoRA 快捷操作"></div>
+        </div>
         <div class="header-right"><button id="settings" title="画室设置与导入导出" data-icon="gear"></button>
           <div class="status-badge" id="statusBadge" title="连接状态">
             <span class="dot" id="statusDot"></span>
@@ -28,16 +37,6 @@
           <a class="mini-icon-link" href="/" title="返回 ComfyUI 节点界面"><i data-icon="nodes"></i></a>
         </div>
       </header>
-
-      <div class="studioTools">
-        <div class="moss-bar hidden" id="mossBar" role="group" aria-label="MOSS 模型与加速">
-          <span class="toolCaption">模型</span>
-          <div id="mossModels" role="group" aria-label="切换底模"></div>
-          <label class="toolCaption" for="mossSpeed">加速</label>
-          <select id="mossSpeed" aria-label="加速方案"></select>
-        </div>
-        <div id="rackActions" role="group" aria-label="LoRA 快捷操作"></div>
-      </div>
       <div id="rackBar" role="group" aria-label="普通与角色 LoRA 快捷栏" hidden></div>
       <div class="prompt-card" id="promptCard">
         <div class="prompt-toolbar">
@@ -505,7 +504,7 @@
   </dialog>
   <dialog id="rackEdit" aria-label="管理 LoRA"></dialog>
   <script src="/studio/assets/tag-ranking.js?v=4.1.0"></script>
-  <script src="/studio/assets/rack.js?v=4.2.0"></script>
+  <script src="/studio/assets/rack.js?v=4.2.2"></script>
   <script src="/studio/assets/kj.js?v=4.1.0"></script>
   <script src="/studio/assets/app.js?v=4.2.1"></script>
 </body>

@@ -356,13 +356,19 @@
       line.setAttribute("aria-label",title+" LoRA");
       strip.id="rackChips-"+id;
       const key="studio.desktop.rackExpanded";
-      const lane={line,strip,title,expanded:false};
+      const lane={line,strip,title,expanded:false,inactive:false,revealed:false};
       try { lane.expanded=(localStorage.getItem(key+"."+id)??localStorage.getItem(key))==="1"; } catch {}
       const fold=button("展开","rkFold",()=>{
-        lane.expanded=!lane.expanded;
-        try { localStorage.setItem(key+"."+id,lane.expanded?"1":"0"); } catch {}
+        if(lane.inactive){
+          // Looking at disabled adapters must not change the normal fold preference.
+          lane.revealed=!lane.revealed;
+          syncInactive(lane);
+        } else {
+          lane.expanded=!lane.expanded;
+          try { localStorage.setItem(key+"."+id,lane.expanded?"1":"0"); } catch {}
+        }
         strip.scrollTop=0;
-        layoutLane(lane);
+        scheduleLayout();
       });
       fold.hidden=true;
       fold.setAttribute("aria-controls",strip.id);
@@ -372,7 +378,18 @@
       return lane;
     }
     const lanes={character:makeLane("character","角色"),style:makeLane("style","画风")};
-    function layoutLane({line,strip,fold,expanded,title}){
+    function syncInactive({line,strip,fold,title,inactive,revealed}){
+      const compact=inactive&&!revealed;
+      line.classList.toggle("rkCompact",compact);
+      if(!compact)return;
+      line.classList.remove("rkExpanded");
+      fold.hidden=false;
+      fold.textContent=title+" "+strip.childElementCount;
+      fold.title="展开 "+strip.childElementCount+" 个已关闭的"+title+" LoRA";
+      fold.setAttribute("aria-label",fold.title);
+      fold.setAttribute("aria-expanded","false");
+    }
+    function layoutLane({line,strip,fold,expanded,title,inactive}){
       if(line.hidden||!strip.clientWidth)return;
       const items=Array.from(strip.children);
       const gap=parseFloat(getComputedStyle(strip).columnGap)||0;
@@ -381,8 +398,8 @@
         fold.getBoundingClientRect().width+(parseFloat(getComputedStyle(line).columnGap)||0));
       const needed=items.reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)
         +Math.max(0,items.length-1)*gap;
-      fold.hidden=items.length<2||needed<=free+.01;
-      const open=expanded&&!fold.hidden;
+      fold.hidden=!inactive&&(items.length<2||needed<=free+.01);
+      const open=inactive||(expanded&&!fold.hidden);
       line.classList.toggle("rkExpanded",open);
       fold.setAttribute("aria-expanded",String(open));
       if(!open)strip.scrollTop=0;
@@ -399,7 +416,8 @@
       cancelAnimationFrame(layoutFrame);
       layoutFrame=requestAnimationFrame(()=>Object.values(lanes).forEach(layoutLane));
     }
-    new ResizeObserver(scheduleLayout).observe(bar);
+    const observer=new ResizeObserver(scheduleLayout);
+    for(const lane of Object.values(lanes))observer.observe(lane.line);
     document.fonts?.ready.then(scheduleLayout);
 
     const controls=element("div","rkLine rkControls");
@@ -453,9 +471,12 @@
       const present=new Set(rows.map(x=>x.name));
       for(const [name,chip] of chips)if(!present.has(name)){chip.remove();chips.delete(name);}
       // Separate the two groups visually without reordering the model stack.
-      for(const [id,{strip,line}] of Object.entries(lanes)){
+      for(const [id,lane] of Object.entries(lanes)){
+        const {strip,line}=lane;
         const entries=rows.filter(row=>typeOf(row.name)===id);
         line.hidden=!entries.length;
+        lane.inactive=entries.length>0&&!entries.some(row=>row.enabled);
+        if(!lane.inactive)lane.revealed=false;
         entries.forEach(({name,enabled,strength},index)=>{
           let chip=chips.get(name);
           if(!chip){
@@ -475,6 +496,7 @@
           if(!num.classList.contains("rkMoving"))num.textContent=value(strength);
           if(strip.children[index]!==chip)strip.insertBefore(chip,strip.children[index]||null);
         });
+        syncInactive(lane);
       }
       scheduleLayout();
     }

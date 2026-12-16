@@ -36,18 +36,26 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #studioApp :is(input,select) {accent-color:var(--accent)}
 #studioApp :is(.left-header,.stage-overlay-top,.right-header) {height:48px;min-height:48px}
 @media(min-width:761px) {
-  #leftPane {max-width:min(960px,62vw);padding:0 clamp(12px,1vw,18px) 12px;gap:10px}
+  #leftPane {max-width:min(960px,62vw);padding:0 clamp(12px,1vw,18px) 12px;gap:8px}
 }
 #leftPane {background:var(--panel);box-shadow:var(--top-light)}
-#leftPane .left-header {border-bottom:var(--line);padding:0 2px}
-#leftPane .header-right #statusBadge {font:450 12px/1.4 var(--ui);padding-right:12px}
+/* Share the header with the model selector. Only the tools can shrink,
+   so a long generation status never pushes actions off the right edge. */
+#studioApp #leftPane .left-header {
+  height:44px;min-height:44px;margin-bottom:-4px;gap:12px;padding:0;border:0
+}
+#leftPane .left-header:has(#mossBar:not(.hidden)) .brand small {display:none}
+#leftPane .left-header .brand {flex:none}
+#leftPane .left-header .header-right {
+  flex:none;gap:5px;padding-left:11px;border-left:1px solid var(--edge)
+}
+#leftPane .header-right #statusBadge {max-width:94px;font:450 12px/1.4 var(--ui);padding:4px 4px 4px 0}
 #leftPane #statusDot:not(.busy) {box-shadow:none}
 #leftPane .brand {letter-spacing:.04em;font-weight:600;color:var(--text);font-size:16px}
 #leftPane .brand i {width:27px;height:27px;display:grid;place-items:center;background:#8693ff26;color:var(--accent);border-radius:8px}
 #leftPane .brand svg {width:20px;height:20px;filter:none}
 #leftPane .brand:hover svg {animation:draw-nib .52s var(--ease)}
 #leftPane .brand small {font:550 10px/1 var(--ui);letter-spacing:.21em;color:#aeb0bb}
-#leftPane .header-right {gap:6px}
 #statusBadge {order:-1;background:none;box-shadow:none;border:none;font-weight:450;color:var(--muted)}
 #statusDot {width:6px;height:6px}
 #leftPane .header-right :is(button,a),#studioApp .mini-tool,.rail-actions button {
@@ -62,9 +70,8 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #paneResizer .resizer-pill {width:2px;height:40px;background:#ffffff24}
 #paneResizer:is(:hover,.dragging) .resizer-pill {height:64px;background:var(--accent)}
 
-/* Model controls stay above the rack. The editor has its own toolbar. */
 #leftPane .studioTools {
-  display:flex;align-items:center;flex:none;min-width:0;gap:10px;
+  display:flex;align-items:center;flex:1 1 0;min-width:0;gap:8px;
   container:studio-tools / inline-size
 }
 #leftPane .studioTools #mossBar {min-width:0;gap:9px;flex:0 1 auto}
@@ -74,15 +81,15 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   flex:none;align-items:center;gap:2px;padding:1px;border:1px solid #ffffff1a;background:var(--tray);border-radius:7px;box-shadow:var(--top-light)
 }
 #leftPane .studioTools #mossModels button {
-  font:500 13px/1.2 var(--ui);height:28px;min-width:42px;padding:0 10px;border-radius:5px
+  font:500 13px/1.2 var(--ui);height:26px;min-width:42px;padding:0 9px;border-radius:5px
 }
 #leftPane .studioTools #mossModels button[aria-pressed=true] {background:#494c5a;color:var(--text);box-shadow:var(--top-light)}
 #leftPane .studioTools #mossModels button:only-child {padding:0 14px;color:var(--text);background:var(--control)}
-#leftPane .studioTools #mossSpeed {flex:0 1 138px;height:32px;width:138px}
+#leftPane .studioTools #mossSpeed {flex:0 1 132px;height:30px;width:132px}
 #leftPane .studioTools #mossSpeed option,.rkFilter option,.rkPicker option {background:var(--float);color:var(--text)}
 #rackActions {display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
 #rackActions .rkIcon {
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:32px;min-width:32px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:30px;min-width:30px;
   background:#393b43;box-shadow:var(--control-depth);color:var(--label);border:1px solid var(--edge);border-radius:7px;padding:0 6px;
   font:500 13px/1 var(--ui);cursor:pointer
 }
@@ -91,12 +98,31 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #rackActions .rkIcon[aria-pressed=true] {background:#ffbf7517;color:#f2c998}
 #rackActions .rkIcon:disabled {opacity:.36;cursor:default}
 #rackActions .rkIcon:enabled:hover {background:var(--control-hover);color:var(--text);border-color:#ffffff40}
-@container studio-tools (max-width:565px) {
+@container (min-width:461px) and (max-width:660px) {
+  #studioApp #leftPane .left-header {gap:8px}
+  #leftPane .left-header .header-right {padding-left:7px;gap:4px}
+  #leftPane .left-header .brand :is(span,small) {display:none}
+  #leftPane .header-right #statusBadge {position:relative;overflow:visible;padding:6px 3px;gap:0}
+  #leftPane .header-right #statusText {
+    position:absolute;top:100%;right:0;width:max-content;max-width:230px;z-index:8;pointer-events:none;
+    padding:5px 10px;border-radius:6px;background:var(--float);box-shadow:var(--shadow-menu);opacity:0
+  }
+  #leftPane .header-right #statusBadge:hover #statusText {opacity:1}
+}
+@container (max-width:460px) {
+  #studioApp #leftPane .left-header:has(#mossBar:not(.hidden)) {
+    height:auto;min-height:0;flex-wrap:wrap;gap:5px 8px;padding:4px 0;margin:0
+  }
+  #leftPane .left-header:has(#mossBar:not(.hidden)) .studioTools {order:1;flex:0 0 100%}
+  #leftPane .left-header .brand small {display:none}
+  #leftPane .left-header .header-right {padding:0;border:0;margin-left:auto}
+}
+@container studio-tools (max-width:575px) {
   #leftPane .studioTools .toolCaption {display:none}
   #leftPane .studioTools #mossBar {gap:6px}
   #leftPane .studioTools #mossModels button {min-width:34px;padding:0 7px;font-size:12px}
 }
-@container studio-tools (max-width:425px) {
+@container studio-tools (max-width:385px) {
   #rackActions .rkBrowse {font-size:0;gap:0;margin:0;padding:0 5px}
   #rackActions {gap:4px}
   #rackActions .rkIcon {min-width:27px;padding:0 4px}
@@ -113,7 +139,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #leftPane #promptCard:focus-within {border-color:#acb6ff63;box-shadow:var(--lift)}
 #promptCard .prompt-toolbar {
   display:flex;flex:none;min-width:0;align-items:center;justify-content:flex-start;
-  gap:11px;height:46px;padding:0 10px;margin:0;background:var(--toolbar);
+  gap:11px;height:40px;padding:0 10px;margin:0;background:var(--toolbar);
   border-bottom:1px solid #ffffff15;border-radius:9px 9px 0 0
 }
 #promptCard .prompt-tabs {
@@ -407,6 +433,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 @media(max-height:720px) {
   #leftPane {gap:7px;padding-bottom:8px}
   .commandBar {gap:7px}
+  #studioApp #leftPane .left-header {height:38px;min-height:38px;margin-bottom:-3px}
   #leftPane #promptCard .prompt-toolbar {height:35px}
   #leftPane #promptCard .prompt-footer {padding-block:2px;min-height:29px}
   #studioApp :is(.left-header,.stage-overlay-top,.right-header) {height:38px;min-height:38px}
@@ -469,7 +496,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
   text-align:left;padding:5px 27px 5px 10px;cursor:pointer;white-space:nowrap;text-overflow:ellipsis;
   font:450 13px/1.45 var(--ui);transition:background-color .18s,border-color .18s,box-shadow .18s;
 }
-#studioApp #leftPane .studioTools #mossSpeed {background-color:var(--control);border:1px solid #ffffff24;box-shadow:var(--control-depth);border-radius:7px;font-size:12.5px}
+#studioApp #leftPane .studioTools #mossSpeed {min-height:30px;background-color:var(--control);border:1px solid #ffffff24;box-shadow:var(--control-depth);border-radius:7px;font-size:12.5px}
 #studioApp #leftPane .studioTools #mossSpeed.fast {color:#c6f3e5;background-color:#334344;border-color:#82d5b94d}
 #studioApp #leftPane #rackLibrary select.rkFilter {padding-inline:7px 21px;background-position:right 4px center;font-size:12px}
 #studioApp #leftPane select:enabled:hover,#rackEdit select:enabled:hover,#kjPanel select:enabled:hover,#sheet select:enabled:hover {border-color:#ffffff2e}
