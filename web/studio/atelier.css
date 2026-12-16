@@ -7,7 +7,7 @@
   --border:#ffffff14; --border-soft:#ffffff0c; --line:1px solid var(--border-soft);
   --primary:#5865f2; --accent:#aeb8ff; --jade:#8bdcbe; --iris:#cbb6ff;
   --ease:cubic-bezier(.21,.82,.29,1);
-  --ui:"gg sans","Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;
+  --ui:"Figtree","Studio Figtree","Source Han Sans SC","思源黑体","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei UI","PingFang SC",sans-serif;
   --editor-font:450 13pt/1.4 var(--ui);
 }
 body {font:14px/1.5 var(--ui);color:var(--text);text-rendering:optimizeLegibility}
@@ -278,7 +278,7 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 
 /* Preset tiles show orientation before selecting. */
 #paramsScroll #resPresets {
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:14px;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:14px;
 }
 #resPresets .preset-btn {
   display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:9px 11px;
@@ -292,10 +292,10 @@ button:focus-visible,summary:focus-visible {outline:2px solid var(--accent);outl
 #resPresets .preset-btn:hover {background:var(--card-hover)}
 #resPresets .preset-btn.active {background:#5865f238;color:#c5cbff;border-color:#959efa9c;box-shadow:none}
 #resPresets .preset-btn.active i {background:#96a0ff30;opacity:1}
-@container (max-width:445px) {
+@container (max-width:610px) {
   #paramsScroll #resPresets {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@container (max-width:525px) {
+@container (max-width:685px) {
   #resPresets .preset-btn {gap:7px;padding:7px 8px}
   #resPresets .preset-btn b {font-size:12px}
 }
