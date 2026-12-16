@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="/studio/assets/style.css?v=3.0.8" />
   <link rel="stylesheet" href="/studio/assets/silk.css?v=4.1.0" />
   <link rel="stylesheet" href="/studio/assets/kj.css?v=3.7.0" />
-  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.1.0" />
+  <link rel="stylesheet" href="/studio/assets/rack.css?v=4.2.0" />
   <link rel="stylesheet" href="/studio/assets/figtree.css?v=4.1.2" />
-  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.1.2" />
+  <link rel="stylesheet" href="/studio/assets/atelier.css?v=4.2.0" />
 </head>
 <body>
   <div id="studioApp">
@@ -30,41 +30,34 @@
       </header>
 
       <div class="studioTools">
-      <div class="toolRow">
-      <div class="moss-bar hidden" id="mossBar" role="group" aria-label="MOSS 模型与加速">
-        <div id="mossModels" role="group" aria-label="切换底模"></div>
-        <select id="mossSpeed" aria-label="加速方案"></select>
+        <div class="moss-bar hidden" id="mossBar" role="group" aria-label="MOSS 模型与加速">
+          <span class="toolCaption">模型</span>
+          <div id="mossModels" role="group" aria-label="切换底模"></div>
+          <label class="toolCaption" for="mossSpeed">加速</label>
+          <select id="mossSpeed" aria-label="加速方案"></select>
+        </div>
+        <div id="rackActions" role="group" aria-label="LoRA 快捷操作"></div>
       </div>
-
-      <div class="promptTools">
-      <div class="editor-bar">
-        <button id="pin" title="固定正面前后缀" data-icon="pin">固定词</button>
-        <button id="recall" title="提示词历史" data-icon="clock">最近</button>
-        <button type="button" data-icon="tools" id="kjOpen" aria-haspopup="dialog" aria-controls="kjPanel" title="词权重、区域构图、参考调色">画面工具</button>
-        <button id="findOpen" title="搜索提示词 Ctrl + F" data-icon="search"></button>
-      </div>
-      </div>
-      </div>
-      </div>
-      <div id="searchBox" class="strip hidden"><input id="findText" placeholder="搜索当前提示词" /><button id="findNext">下一处</button><button id="findClose" data-icon="close" title="关闭搜索"></button></div>
       <div id="rackBar" role="group" aria-label="普通与角色 LoRA 快捷栏" hidden></div>
       <div class="prompt-card" id="promptCard">
         <div class="prompt-toolbar">
-      <div class="prompt-tabs"><span class="glide"></span>
-        <button class="prompt-tab tab-pos active" id="tabPos" type="button" title="正面提示词" aria-label="正面提示词">正面</button>
-        <button class="prompt-tab tab-neg" id="tabNeg" type="button" title="负面提示词" aria-label="负面提示词">负面</button>
-      </div>
-          <button id="tagFold" type="button" aria-expanded="false" aria-controls="prefixArea" hidden>LoRA 标签</button>
+          <div class="prompt-tabs"><span class="glide"></span>
+            <button class="prompt-tab tab-pos active" id="tabPos" type="button" title="正面提示词" aria-label="正面提示词">正面</button>
+            <button class="prompt-tab tab-neg" id="tabNeg" type="button" title="负面提示词" aria-label="负面提示词">负面</button>
+          </div>
+          <div class="editor-bar">
+            <button id="pin" title="固定正面前后缀" data-icon="pin">固定词</button>
+            <button id="recall" title="提示词历史" data-icon="clock">最近</button>
+            <button type="button" data-icon="tools" id="kjOpen" aria-haspopup="dialog" aria-controls="kjPanel" title="词权重、区域构图、参考调色">画面工具</button>
+            <button id="findOpen" title="搜索提示词 Ctrl + F" data-icon="search"></button>
+          </div>
           <div class="prompt-actions">
-            <label class="inline-chk" title="开启后按 Enter 直接生成，Shift+Enter 换行；补全框展开时 Enter 仅用于选词">
-              <input type="checkbox" id="chkEnterGen" aria-label="回车生图" />
-              <span>回车生图</span>
-            </label>
             <button class="ghost-btn" id="btnPastePrompt" type="button" title="从剪贴板粘贴">粘贴</button>
             <button class="ghost-btn" id="btnClearPrompt" type="button" title="清空当前框">清空</button>
             <button id="expandPrompt" type="button" data-icon="expand" title="展开提示词编辑区" aria-pressed="false" aria-controls="promptScroll"></button>
           </div>
         </div>
+        <div id="searchBox" class="strip hidden"><input id="findText" placeholder="搜索当前提示词" /><button id="findNext">下一处</button><button id="findClose" data-icon="close" title="关闭搜索"></button></div>
         <div id="promptScroll" class="prompt-surface">
           <div id="prefixArea">
             <div id="prefixPigment" aria-hidden="true"></div>
@@ -76,6 +69,11 @@
         </div>
         <div class="ac-popup hidden" id="acPopup"></div>
         <div class="prompt-footer">
+          <button id="tagFold" type="button" aria-expanded="false" aria-controls="prefixArea" hidden>LoRA 标签</button>
+          <label class="inline-chk" title="开启后按 Enter 直接生成，Shift+Enter 换行；补全框展开时 Enter 仅用于选词">
+            <input type="checkbox" id="chkEnterGen" aria-label="回车生图" />
+            <span>回车生图</span>
+          </label>
           <span class="prompt-hint" id="promptHint" title="Ctrl+Enter 生图 · Shift+Enter 换行 · 选中词组 · Ctrl ↑↓ 调权重 · Ctrl+Shift+↓ 设为 −1">选中词组 · Ctrl ↑↓ 调权重</span>
           <span id="editorStatus"></span>
           <div class="tok-track"><div class="tok-fill" id="tokFill"></div></div>
@@ -83,7 +81,7 @@
         </div>
       </div>
 
-      <!-- Bottom-Docked Pop-Up Parameter Drawer -->
+      <footer class="commandBar">
       <div class="params-drawer" id="paramsDrawer">
         <!-- Pop-Up Panel Container (Slides UP when a dock tab is active) -->
         <div class="params-scroll" id="paramsScroll">
@@ -353,13 +351,14 @@
       </div>
 
       <div class="gen-row" id="genRow">
-        <button class="btn-generate" id="btnGenerate" type="button">
+        <button class="btn-generate" id="btnGenerate" type="button" aria-keyshortcuts="Control+Enter">
           <span id="genIcon" data-icon="spark"></span>
           <span id="genLabel" aria-live="polite">生成</span>
         </button>
         <button id="stopBtn" disabled title="取消当前生成" aria-label="取消当前生成" data-icon="stop"></button>
-        <button class="btn-paste-gen" id="btnPasteGen" type="button" title="一键读取剪贴板并直接生成" data-icon="paste"></button>
+        <button class="btn-paste-gen" id="btnPasteGen" type="button" aria-label="粘贴生图" title="一键读取剪贴板并直接生成" data-icon="paste"></button>
       </div>
+      </footer>
     </aside>
 
     <!-- Draggable Resizer -->
@@ -371,13 +370,14 @@
     <main class="center-pane" id="centerPane">
       <div class="stage-overlay-top">
         <div class="stage-info" id="stageInfo">准备就绪</div>
+        <div id="imageNote"></div>
         <div class="stage-tools">
           <button id="copyImage" title="仅复制原尺寸图片，去除生成信息 · Ctrl+C" data-icon="copy" disabled>复制图片</button>
           <button id="moreImage" type="button" title="图片操作" aria-haspopup="dialog" data-icon="more"></button>
           <button id="focus" title="专注看图 · Tab" data-icon="focus"></button>
         </div>
       </div>
-      <div id="imageNote"></div><button class="hidden" id="fresh"></button>
+      <button class="hidden" id="fresh"></button>
       <div class="stage-canvas" id="stageCanvas">
         <img id="mainImage" alt="当前生成大图" />
         <div class="empty-stage" id="emptyStage">
@@ -405,6 +405,7 @@
     <!-- Right Pane: Vertical History Rail -->
     <aside class="right-pane" id="rightPane">
       <div class="right-header">
+        <span class="historyTitle">历史</span>
         <span class="count-pill" id="historyCount">0</span>
         <button class="mini-tool" id="btnFilterFav" type="button" title="只看收藏">☆</button>
         <button class="mini-tool" id="btnRefreshHistory" type="button" title="刷新历史">↻</button>
@@ -504,8 +505,8 @@
   </dialog>
   <dialog id="rackEdit" aria-label="管理 LoRA"></dialog>
   <script src="/studio/assets/tag-ranking.js?v=4.1.0"></script>
-  <script src="/studio/assets/rack.js?v=4.1.0"></script>
+  <script src="/studio/assets/rack.js?v=4.2.0"></script>
   <script src="/studio/assets/kj.js?v=4.1.0"></script>
-  <script src="/studio/assets/app.js?v=4.1.0"></script>
+  <script src="/studio/assets/app.js?v=4.2.0"></script>
 </body>
 </html>

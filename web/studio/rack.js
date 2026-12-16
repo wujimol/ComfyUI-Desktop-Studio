@@ -337,30 +337,46 @@
       return b;
     }
 
-    const strip=element("div","rkStrip");
     const powerBtn=icon("power","暂停所有普通和角色 LoRA",power);
     const undoBtn=icon("undo","撤销上一次 LoRA 调整",undo);
     const browse=icon("add","选择普通或角色 LoRA",openLibrary,"rkBrowse");
-    const line=element("div","rkBarLine");
-    const expandKey="studio.desktop.rackExpanded";
-    let expanded=false;
-    try { expanded=localStorage.getItem(expandKey)==="1"; } catch {}
-    strip.id="rackChips";
-    const fold=button("展开","rkFold",()=>{
-      expanded=!expanded;
-      try { localStorage.setItem(expandKey,expanded?"1":"0"); } catch {}
-      strip.scrollTop=0;
-      layoutStrip();
-    });
-    fold.hidden=true;
-    fold.setAttribute("aria-controls",strip.id);
-    line.append(browse,strip,fold,powerBtn,undoBtn);
-    bar.append(line);
-    function layoutStrip(){
-      if(!strip.clientWidth)return;
+    browse.append("LoRA");
+    $("rackActions").append(browse,powerBtn,undoBtn);
+
+    function showKind(id){
+      kind=id;filter="all";group=query=search.value="";
+      list.scrollTop=0;renderLibrary();
+    }
+    function makeLane(id,title){
+      const line=element("div","rkBarLine"),strip=element("div","rkStrip");
+      const add=icon("add","添加"+title+" LoRA",()=>{showKind(id);openLibrary();},"rkBrowse");
+      add.prepend(title);
+      line.dataset.kind=id;
+      line.setAttribute("role","group");
+      line.setAttribute("aria-label",title+" LoRA");
+      strip.id="rackChips-"+id;
+      const key="studio.desktop.rackExpanded";
+      const lane={line,strip,title,expanded:false};
+      try { lane.expanded=(localStorage.getItem(key+"."+id)??localStorage.getItem(key))==="1"; } catch {}
+      const fold=button("展开","rkFold",()=>{
+        lane.expanded=!lane.expanded;
+        try { localStorage.setItem(key+"."+id,lane.expanded?"1":"0"); } catch {}
+        strip.scrollTop=0;
+        layoutLane(lane);
+      });
+      fold.hidden=true;
+      fold.setAttribute("aria-controls",strip.id);
+      line.append(add,strip,fold);
+      bar.append(line);
+      lane.fold=fold;
+      return lane;
+    }
+    const lanes={character:makeLane("character","角色"),style:makeLane("style","画风")};
+    function layoutLane({line,strip,fold,expanded,title}){
+      if(line.hidden||!strip.clientWidth)return;
       const items=Array.from(strip.children);
       const gap=parseFloat(getComputedStyle(strip).columnGap)||0;
-      // Include the toggle's space to avoid a second row solely for the toggle.
+      // Reserve the fold control only if the entire row cannot fit.
       const free=strip.getBoundingClientRect().width+(fold.hidden?0:
         fold.getBoundingClientRect().width+(parseFloat(getComputedStyle(line).columnGap)||0));
       const needed=items.reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)
@@ -369,23 +385,22 @@
       const open=expanded&&!fold.hidden;
       line.classList.toggle("rkExpanded",open);
       fold.setAttribute("aria-expanded",String(open));
-      // Keep controls outside the visible row out of keyboard navigation.
+      if(!open)strip.scrollTop=0;
       const top=strip.getBoundingClientRect().top;
       const hidden=items.map(item=>!open&&!fold.hidden&&item.getBoundingClientRect().top>top+2);
       items.forEach((item,i)=>{item.inert=hidden[i];});
       const more=hidden.filter(Boolean).length;
-      fold.textContent=open?"收起":"展开 +"+more;
-      fold.title=open?"收起 LoRA 快捷栏":"展开其余 "+more+" 个 LoRA";
+      fold.textContent=open?"收起":"+"+more;
+      fold.title=open?"收起"+title+" LoRA":"展开其余 "+more+" 个"+title+" LoRA";
       fold.setAttribute("aria-label",fold.title);
     }
     let layoutFrame;
     function scheduleLayout(){
       cancelAnimationFrame(layoutFrame);
-      layoutFrame=requestAnimationFrame(layoutStrip);
+      layoutFrame=requestAnimationFrame(()=>Object.values(lanes).forEach(layoutLane));
     }
-    new ResizeObserver(scheduleLayout).observe(line);
+    new ResizeObserver(scheduleLayout).observe(bar);
     document.fonts?.ready.then(scheduleLayout);
-
 
     const controls=element("div","rkLine rkControls");
     const kindsBar=element("div","rkKinds");
@@ -413,9 +428,7 @@
     library.append(controls,list,actions);
     for(const [id,text] of Object.entries(kinds)){
       const b=icon(id==="character"?"character":"layers",text+" LoRA",()=>{
-        if(kind===id)return;
-        kind=id;filter="all";group=query=search.value="";
-        list.scrollTop=0;renderLibrary();
+        if(kind!==id)showKind(id);
       },"rkKind");
       b.dataset.kind=id;
       b.append(text,element("span","rkCount"));
@@ -430,7 +443,7 @@
     search.oninput=()=>{query=search.value.trim().toLowerCase();list.scrollTop=0;renderLibrary();};
     const chips=new Map();
     function renderBar(rows) {
-      bar.hidden=false;
+      bar.hidden=!rows.length;
       const canOff=rows.some(x=>x.enabled);
       powerBtn.disabled=!transient&&!canOff;
       powerBtn.title=transient?"恢复之前的组合":"暂停所有普通和角色 LoRA";
@@ -439,29 +452,30 @@
       undoBtn.disabled=!history.length;
       const present=new Set(rows.map(x=>x.name));
       for(const [name,chip] of chips)if(!present.has(name)){chip.remove();chips.delete(name);}
-      strip.querySelector(".rkEmpty")?.remove();
-      // Group chips visually, without changing model application order.
-      const ordered=[...rows].sort((a,b)=>Number(isCharacter(b.name))-Number(isCharacter(a.name)));
-      ordered.forEach(({name,enabled,strength},index)=>{
-        let chip=chips.get(name);
-        if(!chip){
-          chip=element("div","rkChip");
-          const key=button("","rkLabel",e=>e.altKey?isolate(name):toggle(name));
-          chip.append(key,dial(name));
-          hold(chip,()=>manage(name));wheel(chip,name);
-          chips.set(name,chip);
-        }
-        const key=chip.firstElementChild, num=chip.lastElementChild;
-        key.textContent=label(name);
-        chip.classList.toggle("rkCharacter",isCharacter(name));
-        key.title=kinds[typeOf(name)]+" · "+label(name)+" · "+name+(known.has(name)?"":" · 不可用");
-        key.setAttribute("aria-label",key.title);pressed(key,enabled);
-        key.disabled=!known.has(name)&&!enabled;
-        chip.classList.toggle("rkOn",enabled);chip.classList.toggle("rkSolo",transient?.name===name);
-        if(!num.classList.contains("rkMoving"))num.textContent=value(strength);
-        if(strip.children[index]!==chip)strip.insertBefore(chip,strip.children[index]||null);
-      });
-      if(!rows.length)strip.append(button("添加 LoRA","rkEmpty",openLibrary));
+      // Separate the two groups visually without reordering the model stack.
+      for(const [id,{strip,line}] of Object.entries(lanes)){
+        const entries=rows.filter(row=>typeOf(row.name)===id);
+        line.hidden=!entries.length;
+        entries.forEach(({name,enabled,strength},index)=>{
+          let chip=chips.get(name);
+          if(!chip){
+            chip=element("div","rkChip");
+            const key=button("","rkLabel",e=>e.altKey?isolate(name):toggle(name));
+            chip.append(key,dial(name));
+            hold(chip,()=>manage(name));wheel(chip,name);
+            chips.set(name,chip);
+          }
+          const key=chip.firstElementChild, num=chip.lastElementChild;
+          key.textContent=label(name);
+          chip.classList.toggle("rkCharacter",isCharacter(name));
+          key.title=kinds[typeOf(name)]+" · "+label(name)+" · "+name+(known.has(name)?"":" · 不可用");
+          key.setAttribute("aria-label",key.title);pressed(key,enabled);
+          key.disabled=!known.has(name)&&!enabled;
+          chip.classList.toggle("rkOn",enabled);chip.classList.toggle("rkSolo",transient?.name===name);
+          if(!num.classList.contains("rkMoving"))num.textContent=value(strength);
+          if(strip.children[index]!==chip)strip.insertBefore(chip,strip.children[index]||null);
+        });
+      }
       scheduleLayout();
     }
     function card(name) {

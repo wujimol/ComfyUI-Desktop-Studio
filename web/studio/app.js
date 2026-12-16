@@ -433,12 +433,12 @@
       let card=cards.get(k);
       if(!card){
         card=el("div","","hist-card");cards.set(k,card);
-        const im=el("img"),tag=el("span","","hist-tag");
+        const im=el("img");
         im.alt=item.filename;im.draggable=false;im.loading="lazy";im.decoding="async";im.fetchPriority="low";
         const star=action("",e=>{e.stopPropagation();toggleFavorite(card.item);},"hist-star");
         const copy=action("",e=>{e.stopPropagation();copyPixels(card.item);},"hist-copy");
         copy.title="复制图片，不含生成参数";icon(copy,"copy");
-        star.title="收藏";card.append(im,star,copy,tag);
+        star.title="收藏";card.append(im,star,copy);
         card.draggable=true;
         card.ondragstart=e=>{draggedStudioItem=card.item;e.dataTransfer.setData("application/x-studio-image",JSON.stringify(card.item));};
         card.ondragend=()=>{draggedStudioItem=null;$("importDropOverlay").classList.add("hidden");};
@@ -457,8 +457,7 @@
         im.onerror=()=>{im.onerror=null;im.src=imageUrl(item)+"&preview=webp;55";};im.src=url;
       }
       markStar(card.children[1],favSet.has(k));
-      const label=styles(item).join(" + ")||"#"+(i+1);
-      if(card.lastChild.textContent!==label)card.lastChild.textContent=label;
+      card.firstChild.title=styles(item).join(" + ")||item.filename;
       card.classList.toggle("selected",chosen.has(k));
       if(rail.children[i]!==card)rail.insertBefore(card,rail.children[i]||null);
     });
@@ -553,8 +552,8 @@
       $("imageNote").textContent="";$("stageInfo").textContent=recentImages.length?"没有符合筛选的图片":"准备就绪";
       main.parentElement.querySelectorAll(".outgoing-image").forEach(n=>n.remove());return;
     }
-    $("stageInfo").textContent=(idx+1)+" / "+list.length+"    ·    "+(styles(item).join(" + ")||item.filename);
-    $("stageInfo").title=item.filename;
+    $("stageInfo").textContent=(idx+1)+" / "+list.length;
+    $("stageInfo").title=[item.filename,...styles(item)].join("\n");
     const url=frameUrl(item,state.original);
     if(renderedMainUrl===url)return;
     renderedMainUrl=url;
@@ -1311,7 +1310,11 @@
       const card = $(`secCard-${key}`);
       if (card) card.classList.toggle("is-open", open);
       const btn = $(`dockBtn-${key}`);
-      if (btn) btn.classList.toggle("active", open);
+      if (btn) {
+        btn.classList.toggle("active", open);
+        btn.setAttribute("aria-expanded", String(open));
+        if (card) btn.setAttribute("aria-controls", card.id);
+      }
     });
     if (active) {
       const sc = $("paramsScroll");
@@ -1407,8 +1410,8 @@
     const visible=foldedLine ? (end<0?"":text.slice(end+1)) : text;
     button.hidden=activeTab!=="pos"||!tagLine;
     button.setAttribute("aria-expanded",String(!foldedLine));
-    button.textContent="LoRA 标签 "+(matches?.length||0);
-    button.title=foldedLine?"展开编辑 LoRA 标签":"收起 LoRA 标签";
+    button.textContent="LoRA 标签";
+    button.title=(foldedLine?"展开编辑":"收起")+" LoRA 标签（共 "+(matches?.length||0)+" 个，含加速）";
     area.hidden=activeTab!=="pos"||!!(foldedLine&&!visible&&document.activeElement!==input);
     input.placeholder=foldedLine?"固定前缀":"固定前缀与 LoRA";
     if(input.value!==visible)input.value=visible;
