@@ -1,7 +1,7 @@
-// One style editor for both standalone pages. Accelerators never enter a snapshot.
+// Desktop LoRA library. Accelerators are controlled separately by the sampler.
 (() => {
   if (!document.getElementById("rackBar")) return;
-  window.createStyleRack = ({mobile, read, apply, catalog, short, scope, openLibrary, notify}) => {
+  window.createStyleRack = ({mobile, read, apply, catalog, short, scope, openLibrary, notify, onClassify}) => {
     const $ = id => document.getElementById(id);
     const bar=$("rackBar"), library=$("rackLibrary"), modal=$("rackEdit");
     const key="studio.styleLibrary.v1";
@@ -18,9 +18,18 @@
     const store=()=>{
       data.entries=[...info];
       try { localStorage.setItem(key,JSON.stringify(data)); }
-      catch { notify("浏览器空间不足，画风设置仅在本页生效"); }
+      catch { notify("浏览器空间不足，LoRA 设置仅在本页生效"); }
     };
     const meta=n=>info.get(n)||{};
+    const kinds={style:"普通",character:"角色"};
+    let kind="style";
+    // Explicit choices win over inferred folder / file prefixes. Do not
+    // classify a style by a person's name or an arbitrary substring.
+    const typeOf=name=>meta(name).kind || (
+      /(?:^|[\\/])(?:characters?|char|角色|人物)(?:[\\/_. -]|$)/i.test(name)
+      || /^(角色|人物|characters?)$/i.test(meta(name).group||"") ? "character" : "style");
+    const isCharacter=name=>typeOf(name)==="character";
+    const inKind=r=>typeOf(r.name)===kind;
     const label=n=>meta(n).alias||short(n);
     const number=v=>Math.max(-10,Math.min(10,Math.round(v*100)/100));
     const value=v=>Number(v).toFixed(2);
@@ -43,7 +52,9 @@
     const pressed=(b,on)=>b.setAttribute("aria-pressed",String(!!on));
     const glyphs={
       layers:"M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4",
-      undo:"M9 5l-5 5 5 5M4 10h10a6 6 0 0 1 0 12h-3",
+      character:"M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2",
+      star:"m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9Z",
+      undo:"M9 4 3 10l6 6M4 10h11a6 6 0 0 1 0 12h-3",
       power:"M12 2v10M6 5a9 9 0 1 0 12 0",
       add:"M12 5v14M5 12h14",
       edit:"M5 12h.1M12 12h.1M19 12h.1"
@@ -90,7 +101,7 @@
       try { apply(rows); } finally { editing=false; }
       remember(snapshot(),before);
       signature=serialize(snapshot());
-      if(mergeKey && filter!=="on" && filter!=="recent") {
+      if(mergeKey && filter!=="on" && filter!=="recent" && before.find(r=>r.name===mergeKey)?.enabled===rows.find(r=>r.name===mergeKey)?.enabled) {
         const rows=snapshot();
         renderBar(rows);
         cards.get(mergeKey)?.update(rows.find(r=>r.name===mergeKey));
@@ -123,7 +134,8 @@
     function isolate(name) {
       if(transient && transient.name===name)return commit(transient.rows);
       const original=transient?.rows||snapshot();
-      const rows=original.map(x=>({...x,enabled:x.name===name}));
+      const rows=original.map(x=>name && typeOf(x.name)!==typeOf(name)
+        ? {...x} : {...x,enabled:x.name===name});
       if(name) {
         const row=rows.find(x=>x.name===name);
         if(!row)rows.push({name,enabled:true,strength:remembered(name)||1});
@@ -169,6 +181,11 @@
       modal.append(element("small","rkPath",name));
       const amount=field("强度",value(row?.strength??remembered(name)));
       amount.type="number";amount.step=".01";amount.min="-10";amount.max="10";amount.required=true;
+      const owner=element("label","rkField","所属分区");
+      const picker=element("select","rkPicker");
+      for(const [id,text] of Object.entries(kinds))picker.append(new Option(text+" LoRA",id));
+      picker.value=typeOf(name);
+      owner.append(picker);modal.append(owner);
       const alias=field("显示名称",m.alias||"",short(name));
       const category=field("分类",m.group||"","例如 光影、画风、细节");
       const categories=element("datalist");categories.id="rackGroups";
@@ -191,10 +208,16 @@
       const save=()=>{
         if(!amount.reportValidity())return;
         const strength=number(amount.valueAsNumber);
-        setMeta(name,{alias:alias.value.trim(),group:category.value.trim(),strength});
+        const moved=typeOf(name)!==picker.value;
+        setMeta(name,{kind:picker.value,alias:alias.value.trim(),group:category.value.trim(),strength});
         store();modal.close();
         if(row && strength!==row.strength)adjust(name,strength);
-        else render();
+        if(moved){
+          transient=null;
+          notice("已移入"+kinds[picker.value]+" LoRA");
+          onClassify();
+        }
+        render();
       };
       modal.append(button("保存","rkSave",save));
       for(const el of [alias,category,amount])el.onkeydown=e=>{
@@ -204,17 +227,17 @@
       else if(!mobile)alias.focus();
     }
     function saveSet(existing) {
-      const rows=snapshot();
-      dialog(existing?"管理画风组合":"保存画风组合");
+      const rows=snapshot().filter(inKind);
+      dialog((existing?"管理":"保存")+kinds[kind]+"组合");
       const input=field("组合名称",existing?.name||"","例如 暖调人像");
-      modal.append(element("small","rkPath","只记录画风的开关和强度，保留底模、加速、采样和提示词正文。"));
+      modal.append(element("small","rkPath","仅保存本分区的开关和强度，切换时保留其他 LoRA。"));
       const save=replace=>{
         const name=input.value.trim();
         if(!name)return notice("请输入组合名称");
-        if(data.sets.some(s=>s!==existing&&s.name===name&&s.family===family))return notice("当前已有同名组合");
-        if(replace&&!rows.length)return notice("请先添加画风");
+        if(data.sets.some(s=>s!==existing&&s.name===name&&s.family===family&&(s.kind||"style")===kind))return notice("当前已有同名组合");
+        if(replace&&!rows.length)return notice("请先添加"+kinds[kind]+" LoRA");
         if(existing){existing.name=name;if(replace)existing.rows=rows;}
-        else data.sets.push({name,family,rows});
+        else data.sets.push({name,family,kind,rows});
         store();modal.close();render();
       };
       if(existing) {
@@ -226,23 +249,34 @@
           data.sets=data.sets.filter(x=>x!==existing);store();modal.close();render();
         }));modal.append(actions);
       }
-      modal.append(button(existing?"用当前画风覆盖":"保存当前组合","rkSave",()=>save(true)));
+      modal.append(button(existing?"用当前分区覆盖":"保存当前组合","rkSave",()=>save(true)));
       input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)save(!existing);};
       input.focus();input.select();
     }
     function applySet(s) {
-      const missing=s.rows.filter(r=>r.enabled&&!known.has(r.name));
+      // Reclassified entries in a legacy preset must never replace the other lane.
+      const incoming=s.rows.filter(inKind);
+      if(!incoming.length)return notice("组合里的 LoRA 已移到其他分区");
+      const missing=incoming.filter(r=>r.enabled&&!known.has(r.name));
       if(missing.length)return notice("未切换，缺少或不兼容 · "+missing.map(r=>label(r.name)).join("、"));
-      if(commit(s.rows.map(r=>({...r})))&&modal.open)modal.close();
+      const next=snapshot(), remaining=incoming.map(r=>({...r}));
+      const merged=[];
+      for(const r of next){
+        if(!inKind(r))merged.push(r);
+        else if(remaining.length)merged.push(remaining.shift());
+      }
+      if(commit(merged.concat(remaining))&&modal.open)modal.close();
     }
-    const sets=()=>data.sets.filter(s=>s.family===family);
+    const sets=()=>data.sets.filter(s=>s.family===family && (s.kind||"style")===kind);
     function showSets() {
-      dialog("画风组合");
-      if(!sets().length)modal.append(element("small","rkPath","保存当前画风，以后一键切换。"));
+      dialog(kinds[kind]+"组合");
+      if(!sets().length)modal.append(element("small","rkPath","只切换这一组，其他分区保持不变。"));
+      const current=serialize(snapshot().filter(inKind));
       for(const s of sets()){
         const row=element("div","rkLine");
-        const use=button(s.name+" · "+s.rows.filter(x=>x.enabled).length+" 个启用","rkPreset",()=>applySet(s));
-        pressed(use,serialize(s.rows)===signature);
+        const members=s.rows.filter(inKind);
+        const use=button(s.name+" · "+members.filter(x=>x.enabled).length+" 个启用","rkPreset",()=>applySet(s));
+        pressed(use,serialize(members)===current);
         row.append(use,icon("edit","管理 "+s.name,()=>saveSet(s)));modal.append(row);
       }
       modal.append(button("＋ 保存当前组合","rkSave",()=>saveSet()));
@@ -303,11 +337,10 @@
       return b;
     }
 
-    const strip=element("div","rkStrip"), combos=element("div","rkCombos");
-    const setButton=icon("layers","画风组合",showSets,"rkSetButton");
-    const powerBtn=icon("power","全部暂时关闭",power);
-    const undoBtn=icon("undo","撤销上一次画风调整",undo);
-    const browse=icon("add","打开画风库",openLibrary,"rkBrowse");
+    const strip=element("div","rkStrip");
+    const powerBtn=icon("power","暂停所有普通和角色 LoRA",power);
+    const undoBtn=icon("undo","撤销上一次 LoRA 调整",undo);
+    const browse=icon("add","选择普通或角色 LoRA",openLibrary,"rkBrowse");
     const line=element("div","rkBarLine");
     const expandKey="studio.desktop.rackExpanded";
     let expanded=false;
@@ -321,7 +354,7 @@
     });
     fold.hidden=true;
     fold.setAttribute("aria-controls",strip.id);
-    line.append(setButton,strip,fold,browse,powerBtn,undoBtn);
+    line.append(browse,strip,fold,powerBtn,undoBtn);
     bar.append(line);
     function layoutStrip(){
       if(!strip.clientWidth)return;
@@ -342,7 +375,7 @@
       items.forEach((item,i)=>{item.inert=hidden[i];});
       const more=hidden.filter(Boolean).length;
       fold.textContent=open?"收起":"展开 +"+more;
-      fold.title=open?"收起画风快捷栏":"展开其余 "+more+" 个画风";
+      fold.title=open?"收起 LoRA 快捷栏":"展开其余 "+more+" 个 LoRA";
       fold.setAttribute("aria-label",fold.title);
     }
     let layoutFrame;
@@ -354,42 +387,62 @@
     document.fonts?.ready.then(scheduleLayout);
 
 
-    function actions(host) {
-      const all=icon("power","全部暂时关闭",power,"rkPower");
-      const back=icon("undo","撤销上一次画风调整",undo,"rkUndo");
-      host.append(all,back);
-      return [all,back];
-    }
     const controls=element("div","rkLine rkControls");
-    const search=element("input","rkSearch");search.type="search";search.autocomplete="off";
-    search.placeholder="搜索名称、文件或分类";search.setAttribute("aria-label","搜索画风 LoRA");
-    controls.append(search,icon("layers","保存与管理画风组合",showSets));
-    const [powerLib,undoLib]=actions(controls);
-    const tabs=element("div","rkTabs"), list=element("div","rkList");
-    list.setAttribute("aria-label","可用画风");
-    const tags=element("div","rkTags");
-    const hint=element("small","rkHelp",mobile?"点名称开关 · 拖数字调强度 · 长按管理":"点名称开关 · Alt + 单击独奏 · 滚轮调强度 · 右键管理");
-    library.append(controls,combos,tabs,tags,list,hint);
-    const groups=()=>[...new Set([...known].map(n=>meta(n).group).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh"));
-    const filters=[["all","全部"],["on","已启用"],["fav","收藏"],["recent","最近"]];
-    for(const [id,text] of filters){
-      const b=button(text,"",()=>{filter=id;list.scrollTop=0;renderLibrary();});b.dataset.filter=id;tabs.append(b);
+    const kindsBar=element("div","rkKinds");
+    kindsBar.setAttribute("role","group");
+    kindsBar.setAttribute("aria-label","LoRA 分区");
+    const search=element("input","rkSearch");
+    search.type="search";search.autocomplete="off";
+    const list=element("div","rkList");
+    const filters=element("select","rkFilter");
+    filters.setAttribute("aria-label","筛选当前分区");
+    for(const [id,text] of [["all","全部"],["on","已启用"],["fav","收藏"],["recent","最近"]]){
+      filters.append(new Option(text,id));
     }
+    const groups=()=>[...new Set([...known].map(n=>meta(n).group).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh"));
+    const categoryOptions=element("optgroup");
+    categoryOptions.label="分类";
+    const setsButton=button("组合","rkSets",showSets,"保存或切换本分区的组合");
+    const mute=button("停用本组","rkMute",()=>{
+      commit(snapshot().map(r=>inKind(r)?{...r,enabled:false}:r));
+    },"仅关闭当前分区，撤销可恢复");
+    const actions=element("div","rkActions");
+    const help=element("small","rkHelp","拖动数字调强度 · 点 … 归类");
+    actions.append(help,mute,setsButton);
+    controls.append(kindsBar,search,filters);
+    library.append(controls,list,actions);
+    for(const [id,text] of Object.entries(kinds)){
+      const b=icon(id==="character"?"character":"layers",text+" LoRA",()=>{
+        if(kind===id)return;
+        kind=id;filter="all";group=query=search.value="";
+        list.scrollTop=0;renderLibrary();
+      },"rkKind");
+      b.dataset.kind=id;
+      b.append(text,element("span","rkCount"));
+      kindsBar.append(b);
+    }
+    filters.onchange=()=>{
+      const id=filters.value;
+      group=id.startsWith("group:")?id.slice(6):"";
+      filter=group?"all":id;
+      list.scrollTop=0;renderLibrary();
+    };
     search.oninput=()=>{query=search.value.trim().toLowerCase();list.scrollTop=0;renderLibrary();};
     const chips=new Map();
     function renderBar(rows) {
       bar.hidden=false;
       const canOff=rows.some(x=>x.enabled);
-      for(const b of [powerBtn,powerLib]) {
-        b.disabled=!transient&&!canOff;
-        b.title=transient?"恢复之前的组合":"全部暂时关闭";
-        b.setAttribute("aria-label",b.title);pressed(b,transient);
-      }
-      undoBtn.disabled=undoLib.disabled=!history.length;
+      powerBtn.disabled=!transient&&!canOff;
+      powerBtn.title=transient?"恢复之前的组合":"暂停所有普通和角色 LoRA";
+      powerBtn.setAttribute("aria-label",powerBtn.title);
+      pressed(powerBtn,transient);
+      undoBtn.disabled=!history.length;
       const present=new Set(rows.map(x=>x.name));
       for(const [name,chip] of chips)if(!present.has(name)){chip.remove();chips.delete(name);}
       strip.querySelector(".rkEmpty")?.remove();
-      rows.forEach(({name,enabled,strength},index)=>{
+      // Group chips visually, without changing model application order.
+      const ordered=[...rows].sort((a,b)=>Number(isCharacter(b.name))-Number(isCharacter(a.name)));
+      ordered.forEach(({name,enabled,strength},index)=>{
         let chip=chips.get(name);
         if(!chip){
           chip=element("div","rkChip");
@@ -400,40 +453,29 @@
         }
         const key=chip.firstElementChild, num=chip.lastElementChild;
         key.textContent=label(name);
-        key.title=label(name)+" · "+name+(known.has(name)?"":" · 不可用");
+        chip.classList.toggle("rkCharacter",isCharacter(name));
+        key.title=kinds[typeOf(name)]+" · "+label(name)+" · "+name+(known.has(name)?"":" · 不可用");
         key.setAttribute("aria-label",key.title);pressed(key,enabled);
         key.disabled=!known.has(name)&&!enabled;
         chip.classList.toggle("rkOn",enabled);chip.classList.toggle("rkSolo",transient?.name===name);
         if(!num.classList.contains("rkMoving"))num.textContent=value(strength);
         if(strip.children[index]!==chip)strip.insertBefore(chip,strip.children[index]||null);
       });
-      if(!rows.length)strip.append(button("选择画风","rkEmpty",openLibrary));
-      const x=combos.scrollLeft;
-      combos.replaceChildren();
-      for(const s of sets()){
-        const b=button(s.name,"rkPreset",()=>applySet(s),s.name+" · 右键或长按管理");
-        hold(b,()=>saveSet(s));pressed(b,serialize(s.rows)===signature);combos.append(b);
-      }
-      if(combos.children.length)combos.append(button("＋ 存组合","rkNew",()=>saveSet()));
-      combos.scrollLeft=x;
+      if(!rows.length)strip.append(button("添加 LoRA","rkEmpty",openLibrary));
       scheduleLayout();
     }
     function card(name) {
       const root=element("div","rkCard");
-      const star=button("☆","rkStar",()=>favorite(name),"收藏或取消收藏");
+      const star=icon("star","收藏或取消收藏",()=>favorite(name),"rkStar");
       const nameKey=button("","rkName",e=>e.altKey?isolate(name):toggle(name));
       const nameLabel=element("span","rkText"), sub=element("small");
       nameKey.append(nameLabel,sub);
       const sw=button("","rkSwitch",()=>toggle(name),"开启或关闭");
-      const more=icon("edit","管理画风",()=>manage(name));
-      const meter=element("div","rkMeter");
-      const range=element("input");range.type="range";range.step=".01";
-      const change=step=>{const r=find(name);if(r)adjust(name,r.strength+step);};
+      const more=icon("edit","管理 LoRA",()=>manage(name));
+      more.title="分区、别名与强度";
       const num=dial(name);
-      range.oninput=()=>{num.textContent=value(range.valueAsNumber);};
-      range.onchange=()=>adjust(name,range.valueAsNumber);
-      meter.append(range,button("−","",()=>change(-.05),"减少 0.05"),num,button("＋","",()=>change(.05),"增加 0.05"));
-      root.append(star,nameKey,sw,more,meter);
+      const initial=button("","rkInitial",()=>manage(name,true),"设置启用时的强度");
+      root.append(star,nameKey,num,initial,sw,more);
       hold(nameKey,()=>manage(name));wheel(num,name);
       root.oncontextmenu=e=>{
         if(e.defaultPrevented)return;
@@ -442,32 +484,40 @@
       return {root,update(row) {
         const m=meta(name), enabled=!!row?.enabled, amount=row?.strength??remembered(name);
         const installed=known.has(name);
-        star.textContent=m.fav?"★":"☆";pressed(star,m.fav);
+        pressed(star,m.fav);
         nameLabel.textContent=label(name);
         nameKey.title=name;nameKey.setAttribute("aria-label",label(name));pressed(nameKey,enabled);
-        sub.textContent=[!installed?"不可用":m.group,transient?.name===name?"独奏":"",!row?"强度 "+value(amount):"",m.alias?short(name):name.includes("/")||name.includes("\\")?name:""].filter(Boolean).join(" · ");
+        sub.textContent=[!installed?"不可用":m.group,transient?.name===name?"独奏":"",m.alias?short(name):name.includes("/")||name.includes("\\")?name:""].filter(Boolean).join(" · ");
         sw.setAttribute("aria-label","切换 "+label(name));pressed(sw,enabled);
         nameKey.disabled=sw.disabled=!installed&&!enabled;
         more.setAttribute("aria-label","管理 "+label(name));
-        root.classList.toggle("rkOn",enabled);meter.hidden=!row;
-        range.min=Math.min(0,amount);range.max=Math.max(2,amount);range.value=amount;
-        range.setAttribute("aria-label",label(name)+" 强度");
+        root.classList.toggle("rkOn",enabled);
+        num.hidden=!row;initial.hidden=!!row;
+        initial.textContent=value(amount);
+        num.setAttribute("aria-label",label(name)+" 强度 "+value(amount));
         if(!num.classList.contains("rkMoving"))num.textContent=value(amount);
       }};
     }
     const cards=new Map();
     function renderLibrary(rows=snapshot()) {
       const byName=new Map(rows.map(r=>[r.name,r]));
-      const categories=groups();
-      if(!categories.includes(group))group="";
-      const x=tags.scrollLeft;tags.replaceChildren();
-      if(categories.length)for(const category of ["",...categories]){
-        const b=button(category||"全部分类","",()=>{group=category;list.scrollTop=0;renderLibrary();});
-        pressed(b,group===category);tags.append(b);
+      const all=[...new Set([...byName.keys(),...known])];
+      library.dataset.kind=kind;
+      for(const b of kindsBar.children){
+        pressed(b,b.dataset.kind===kind);
+        b.lastElementChild.textContent=all.filter(n=>typeOf(n)===b.dataset.kind).length;
       }
-      tags.scrollLeft=x;
-      for(const b of tabs.children)pressed(b,b.dataset.filter===filter);
-      const names=[...new Set([...byName.keys(),...known])].filter(n=>{
+      search.placeholder="搜索"+kinds[kind]+" LoRA";
+      search.setAttribute("aria-label",search.placeholder);
+      list.setAttribute("aria-label",kinds[kind]+" LoRA 列表");
+      mute.disabled=!rows.some(r=>inKind(r)&&r.enabled);
+      const categories=groups().filter(g=>all.some(n=>typeOf(n)===kind&&meta(n).group===g));
+      if(!categories.includes(group))group="";
+      categoryOptions.replaceChildren(...categories.map(g=>new Option(g,"group:"+g)));
+      if(categories.length)filters.append(categoryOptions);else categoryOptions.remove();
+      filters.value=group?"group:"+group:filter;
+      const names=all.filter(n=>{
+        if(typeOf(n)!==kind)return false;
         const m=meta(n);
         if(group&&m.group!==group)return false;
         if(query&&![n,m.alias,m.group].some(t=>t?.toLowerCase().includes(query)))return false;
@@ -485,7 +535,11 @@
         const c=cards.get(name);c.update(byName.get(name));
         if(list.children[i]!==c.root)list.insertBefore(c.root,list.children[i]||null);
       });
-      if(!names.length)list.append(element("div","rkEmpty",query?"没有匹配的画风":"这里还没有画风"));
+      if(!names.length){
+        const empty=query||filter!=="all"||group?"没有符合条件的 LoRA"
+          :kind==="character"?"在普通列表点 …，将「所属分区」改为角色。":"当前底模下没有普通 LoRA";
+        list.append(element("div","rkEmpty",empty));
+      }
       list.scrollTop=oldY;
     }
     function render() {
@@ -507,8 +561,8 @@
     }
     window.addEventListener("storage",e=>{
       if(e.key!==key || modal.open)return;
-      data=load();info=new Map(data.entries);render();
+      data=load();info=new Map(data.entries);render();onClassify();
     });
-    return {sync};
+    return {sync,isCharacter};
   };
 })();

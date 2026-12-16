@@ -69,10 +69,11 @@
       const ed = editor();
       const range=ed && weightTarget(ed);
       selection = ed && {ed, start:range?.start ?? ed.selectionStart, end:range?.end ?? ed.selectionEnd};
-      const part = range?.raw || "";
-      const term = part.match(/^\(([^():]+):(-?\d*\.?\d+)\)$/);
-      $("kjPhrase").value = term ? term[1] : part;
-      $("kjAmount").value = term ? term[2] : 1.3;
+      const part=range?.phrase||"";
+      $("kjPhrase").value = range?.mixed
+        ? Array.from(tokens(part),t=>t.phrase??t.raw).join("") : part;
+      $("kjAmount").value = range && !range.mixed && range.phrase!==range.raw ? range.weight : 1.3;
+      $("kjInsert").textContent=part?"应用权重":ed?.id==="prefixEditor"?"加入前缀":"加入正文";
       $("kjSize").textContent = size().join(" × ");
       panel.showModal();
       show(!isMoss() ? "color" : part ? "weight" : tab);
@@ -292,21 +293,43 @@
       }
       return graph;
     }
-    // A selection inside an existing weighted phrase edits the original wrapper.
+    // Keep the editor, the colour layer and the weight dialog on the same
+    // boundaries. Commas inside a weighted group belong to the phrase.
+    const wrapped=()=>/(?<!\\)\(((?:\\.|[^():\\])+):\s*([+-]?\d*\.?\d+)\s*\)/g;
+    function* tokens(text) {
+      let offset=0;
+      function* plain(until) {
+        for(const raw of text.slice(offset,until).split(/([,，\r\n])/)){
+          if(!raw)continue;
+          yield {raw,start:offset,end:offset+raw.length};
+          offset+=raw.length;
+        }
+      }
+      for(const match of text.matchAll(wrapped())){
+        let start=match.index;
+        const disabled=text.slice(offset,start).match(/⦸[ \t]*$/);
+        if(disabled)start-=disabled[0].length;
+        yield* plain(start);
+        offset=match.index+match[0].length;
+        yield {start,end:offset,raw:text.slice(start,offset),phrase:match[1],weight:Number(match[2])};
+      }
+      yield* plain(text.length);
+    }
     function weightTarget(ed, start=ed.selectionStart, end=ed.selectionEnd) {
       const value=ed.value;
       while(start<end && /\s/.test(value[start]))start++;
       while(start<end && /\s/.test(value[end-1]))end--;
       if(start===end)return null;
-      for(const m of value.matchAll(/\(([^():\n]+):([+-]?\d*\.?\d+)\)/g)) {
-        if(m.index>start)break;
-        if(start>=m.index && end<=m.index+m[0].length) {
-          start=m.index;end=start+m[0].length;break;
-        }
+      for(const m of value.matchAll(wrapped())){
+        if(m.index>=end)break;
+        if(m.index+m[0].length<=start)continue;
+        start=Math.min(start,m.index);
+        end=Math.max(end,m.index+m[0].length);
       }
       const raw=value.slice(start,end);
-      const weighted=raw.match(/^\((.+):([+-]?\d*\.?\d+)\)$/);
-      return {start,end,raw,phrase:weighted?weighted[1]:raw,weight:weighted?Number(weighted[2]):1};
+      const m=wrapped().exec(raw);
+      if(m && m[0]===raw)return {start,end,raw,phrase:m[1],weight:Number(m[2])};
+      return {start,end,raw,phrase:raw,weight:1,mixed:!!m};
     }
     function weightText(target,delta,exact) {
       const value=clamp(Math.round((exact ?? (target.weight+delta))*100)/100,-1,3);
@@ -314,6 +337,20 @@
       const amount=Number.isInteger(value*10)?value.toFixed(1):String(value);
       return "("+target.phrase+":"+amount+")";
     }
-    return {apply,problem,sync,weightTarget,weightText};
+    function adjustSelection(target,delta,exact){
+      if(!target.mixed && !/[\r\n⦸]/.test(target.raw)){
+        const body=target.raw.replace(/^[,，\s]+|[,，\s]+$/g,"");
+        if(!body)return target.raw;
+        // Use one wrapper for a freshly selected group. Keep trailing separators outside it.
+        return target.raw.replace(body,()=>weightText({...target,phrase:target.phrase===target.raw?body:target.phrase},delta,exact));
+      }
+      return Array.from(tokens(target.raw),part=>{
+        if(part.weight!=null)return part.raw.startsWith("⦸") ? part.raw : weightText(part,delta,exact);
+        const phrase=part.raw.trim();
+        if(!phrase || /^[,，⦸]/.test(phrase))return part.raw;
+        return part.raw.replace(phrase,()=>weightText({phrase,weight:1},delta,exact));
+      }).join("");
+    }
+    return {apply,problem,sync,weightTarget,adjustSelection,tokens};
   };
 })();

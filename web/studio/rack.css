@@ -46,34 +46,72 @@
 #rackBar .rkEmpty {background:none;color:var(--rk-dim);border-style:dashed;flex:1}
 :is(#rackBar,#rackLibrary) .rkDial {touch-action:none;cursor:ew-resize;font-variant-numeric:tabular-nums;font-weight:650}
 :is(#rackBar,#rackLibrary) .rkDial.rkMoving {background:#ffebb4;color:#211f22}
-#rackLibrary {display:grid;gap:9px;grid-template-columns:minmax(0,1fr);max-width:100%}
-#rackLibrary .rkControls {gap:5px}
-#rackLibrary input.rkSearch,#rackEdit input {box-sizing:border-box;min-width:0;width:100%;height:37px;background:#0e1221;border:1px solid var(--rk-edge);border-radius:11px;padding:0 11px;font:inherit;color:var(--rk-ink);outline-offset:0}
-#rackLibrary .rkSearch {flex:1}
-#rackLibrary .rkTabs {gap:3px;padding:3px;background:#101423;border-radius:12px}
-#rackLibrary .rkTabs button {flex:1;height:30px;color:var(--rk-dim);border:0;background:none}
-#rackLibrary .rkTabs button[aria-pressed=true] {background:#343440;color:var(--rk-sun);box-shadow:inset 0 0 0 1px #ffedbd2e}
-#rackLibrary .rkTags button {height:28px;border-radius:9px;font-size:12px}
-.rkList {display:flex;flex-direction:column;gap:6px;overflow:auto;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#8390b752 transparent;max-height:clamp(130px,36dvh,465px);overscroll-behavior:contain}
-.rkCard {flex:none;display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto auto;gap:3px;padding:5px 6px;border:1px solid var(--rk-edge);border-radius:13px;background:#141928}
-.rkCard.rkOn {background:linear-gradient(110deg,#1d323b,#191f30 72%);border-color:#89e1cd38}
-#rackLibrary .rkCard button {background:none;border-color:transparent;padding:0 6px}
-#rackLibrary .rkStar {color:#8793ad;font-size:20px;width:32px}
-#rackLibrary .rkStar[aria-pressed=true] {color:var(--rk-sun)}
-#rackLibrary .rkName {height:auto;min-height:36px;flex-direction:column;align-items:stretch;text-align:left;gap:2px;overflow:hidden}
-#rackLibrary .rkName[aria-pressed=true] {color:var(--rk-mint)}
-.rkText,.rkName small {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rkName small,.rkHelp {color:var(--rk-dim);font-weight:400;font-size:11px}
-#rackLibrary .rkSwitch {width:42px;height:34px}
-#rackLibrary .rkSwitch:before {content:"";position:absolute;width:36px;height:21px;border-radius:20px;background:#434e67}
-#rackLibrary .rkSwitch:after {content:"";position:absolute;width:15px;height:15px;border-radius:100%;background:#d5def5;transform:translateX(-7.5px);transition:transform .16s}
-#rackLibrary .rkSwitch[aria-pressed=true]:before {background:var(--rk-mint)}
-#rackLibrary .rkSwitch[aria-pressed=true]:after {background:#193336;transform:translateX(7.5px)}
-#rackLibrary .rkMeter {grid-column:1/-1;gap:3px;padding:0 2px 2px 9px}
-#rackLibrary .rkMeter input {width:0;flex:1;min-width:40px;margin:0 7px 0 0;height:26px;appearance:auto;accent-color:var(--rk-mint);background:transparent;cursor:pointer}
-#rackLibrary .rkMeter button {background:#080d1c5e;min-width:32px;height:30px;font-size:16px;color:#d5dcf0}
-#rackLibrary .rkMeter .rkDial {font-size:13px;min-width:55px;color:var(--rk-sun)}
-#rackLibrary .rkEmpty {color:var(--rk-dim);text-align:center;padding:30px 8px}
+/* Single-line picker. The strip and the library share the same number dial. */
+#rackLibrary {--lane:var(--jade);display:grid;gap:6px;grid-template-columns:minmax(0,1fr);max-width:100%;font-size:13px}
+#rackLibrary[data-kind=character] {--lane:var(--iris)}
+#rackLibrary .rkControls {gap:8px;min-width:0;flex-wrap:nowrap}
+#rackLibrary .rkKinds {display:flex;align-items:center;gap:3px;flex:none}
+#rackLibrary .rkKinds .rkKind {
+  display:inline-flex;gap:5px;align-items:center;width:auto;height:32px;padding:0 9px;
+  font-size:13px;font-weight:500;background:none;color:var(--muted);border:none;border-radius:7px
+}
+#rackLibrary .rkKind svg {width:15px;height:15px}
+#rackLibrary .rkKinds .rkKind[aria-pressed=true] {color:var(--lane);background:color-mix(in srgb,var(--lane) 11%,transparent)}
+#rackLibrary .rkCount {font-size:11px;font-weight:450;font-variant-numeric:tabular-nums;opacity:.8}
+#rackLibrary .rkControls :is(.rkSearch,.rkFilter),#rackEdit :is(input,select) {
+  min-width:0;box-sizing:border-box;height:32px;padding:0 9px;border:1px solid #ffffff0e;
+  color:var(--label);font:inherit;background-color:#ffffff07;border-radius:7px
+}
+#rackLibrary .rkSearch {flex:1;width:0;font-size:12px}
+#rackLibrary .rkControls .rkFilter {flex:0 0 82px;width:82px;padding-left:6px;font-size:12px;cursor:pointer}
+#rackLibrary .rkList {
+  display:flex;flex-direction:column;gap:1px;overflow:auto;scrollbar-gutter:stable;scrollbar-width:thin;
+  scrollbar-color:#ffffff26 transparent;max-height:clamp(108px,32dvh,360px);overscroll-behavior:contain;
+  padding-block:4px;border-block:1px solid var(--border-soft)
+}
+#rackLibrary .rkCard {
+  display:grid;align-items:center;grid-template-columns:27px minmax(0,1fr) 51px 36px 28px;
+  gap:5px;padding:2px 4px;flex:none;border-radius:7px;transition:background .15s
+}
+#rackLibrary .rkCard:hover,#rackLibrary .rkCard:focus-within {background:#ffffff07}
+#rackLibrary .rkCard button {height:32px;border:0;padding:0;background:none;font-size:13px;font-weight:450;color:var(--label);border-radius:6px}
+#rackLibrary .rkCard button:hover {box-shadow:none;filter:none;color:white}
+#rackLibrary .rkCard .rkIcon {color:#9296a4;width:100%}
+#rackLibrary .rkCard .rkIcon:hover {background:#ffffff0a;color:var(--text)}
+#rackLibrary .rkStar svg {width:15px;height:15px}
+#rackLibrary .rkCard .rkStar[aria-pressed=true] svg {fill:currentColor;color:var(--nai-gold)}
+#rackLibrary .rkCard .rkName {height:auto;min-height:32px;flex-direction:column;align-items:stretch;text-align:left;gap:0;min-width:0;overflow:hidden;white-space:normal}
+#rackLibrary .rkText {display:block;overflow-wrap:anywhere;line-height:1.45}
+#rackLibrary .rkCard .rkName[aria-pressed=true] {color:#f1f0ed}
+.rkName small {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px;color:var(--muted);font-weight:400}
+#rackLibrary .rkCard :is(.rkDial,.rkInitial) {
+  font-size:13px;font-variant-numeric:tabular-nums;letter-spacing:.02em;color:var(--muted);height:26px
+}
+#rackLibrary .rkCard.rkOn .rkDial {color:var(--lane);background:color-mix(in srgb,var(--lane) 8%,transparent)}
+#rackLibrary .rkCard .rkDial:hover {background:#ffffff10}
+#rackLibrary .rkCard .rkSwitch {width:36px;position:relative}
+#rackLibrary .rkSwitch:before {content:"";position:absolute;width:29px;height:16px;border-radius:12px;background:#4a4d58;transition:background .2s}
+#rackLibrary .rkSwitch:after {content:"";position:absolute;width:12px;height:12px;border-radius:100%;background:#d6d7dd;transform:translateX(-6.5px);transition:transform .22s var(--ease),background .16s}
+#rackLibrary .rkSwitch[aria-pressed=true]:before {background:var(--lane)}
+#rackLibrary .rkSwitch[aria-pressed=true]:after {background:#192229;transform:translateX(6.5px)}
+#rackLibrary .rkEmpty {color:var(--muted);text-align:center;padding:26px 12px;font-size:13px}
+#rackLibrary .rkActions {display:flex;align-items:center;gap:6px}
+#rackLibrary .rkHelp {flex:1;color:var(--muted);font:12px/1.45 var(--ui)}
+#rackLibrary .rkActions button {font-size:12px;font-weight:450;padding:0 9px;height:27px;border:none;background:none;color:var(--muted)}
+#rackLibrary .rkActions .rkSets {background:#ffffff09;color:var(--text)}
+#rackEdit :is(input,select) {width:100%;height:36px}
+@container(max-width:440px) {
+  #rackLibrary .rkControls {gap:4px}
+  #rackLibrary .rkKinds .rkKind {padding:0 6px;gap:3px}
+  #rackLibrary .rkKinds .rkKind svg {display:none}
+  #rackLibrary .rkCard {gap:2px;padding-inline:0}
+  #rackLibrary .rkControls .rkFilter {width:68px;flex-basis:68px}
+  #rackLibrary .rkControls .rkSearch {padding-inline:6px;font-size:12px}
+}
+@container(max-width:355px) {
+  #rackLibrary .rkCount {display:none}
+  #rackLibrary .rkHelp {font-size:11px}
+}
 #rackEdit {position:fixed;inset:0;margin:auto;box-sizing:border-box;max-width:100vw;width:min(92vw,410px);max-height:85dvh;overflow:auto;
   padding:18px;border-radius:21px;color-scheme:dark;border:1px solid #bbccfa2e;background:linear-gradient(155deg,#262e44,#161a29);box-shadow:0 26px 80px #020311aa}
 #rackEdit[open] {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
@@ -89,7 +127,13 @@
 #rackEdit button {height:38px}
 #rackEdit .rkIcon {width:38px}
 #secBody-lora #loraList:empty {display:none}
-#secBody-lora #loraList:not(:empty):before {content:"加速 LoRA";font-size:12px;color:#a9b6ce}
+#secBody-lora .speed-details {margin-top:4px;font-size:12px;color:var(--muted)}
+#secBody-lora .speed-details:has(.lora-list:empty) {display:none}
+#secBody-lora .speed-details summary {display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 1px}
+#secBody-lora .speed-details summary:before {content:"";width:5px;height:5px;border:solid currentColor;border-width:1px 1px 0 0;transform:rotate(45deg);transition:transform .18s}
+#secBody-lora .speed-details[open] summary:before {transform:rotate(135deg)}
+#speedSummary {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#secBody-lora:has([data-kind=character]) .speed-details {display:none}
 #app #rackBar {order:1;padding:5px 9px 0;background:#111521;font-size:13px}
 #app .rkStrip {flex-wrap:nowrap;scrollbar-width:none}
 #app #rackBar .rkIcon {width:33px;height:37px}
@@ -192,3 +236,25 @@
 #leftPane #prefixArea {margin-bottom:5px;padding-bottom:5px}
 @media(max-height:660px){#leftPane {gap:4px}}
 
+
+#leftPane #rackBar {--rk-mint:var(--jade);--rk-sun:var(--accent)}
+#leftPane #rackBar .rkIcon,#leftPane #rackBar .rkFold,#leftPane #rackBar .rkEmpty {
+  color:var(--muted);border:0;border-radius:7px;background:#ffffff06;box-shadow:none;font-weight:500
+}
+#leftPane #rackBar .rkBrowse {background:#ffbe8714;color:var(--accent)}
+#leftPane #rackBar .rkChip {
+  --tint:var(--jade);max-width:100%;background:#ffffff06;color:#969aa6;
+  border:0;border-radius:7px;font:450 12px/1.2 var(--ui);transition:background .2s,color .2s
+}
+#leftPane #rackBar .rkCharacter {--tint:var(--iris)}
+#leftPane #rackBar .rkChip.rkOn {background:color-mix(in srgb,var(--tint) 10%,transparent);color:color-mix(in srgb,var(--tint),white 19%)}
+#leftPane #rackBar .rkChip.rkSolo {box-shadow:inset 0 0 0 1px var(--accent)}
+#leftPane #rackBar .rkChip .rkLabel {min-width:0;font-weight:500;font-size:12px}
+#leftPane #rackBar .rkLabel:before {margin-right:6px;box-shadow:none;vertical-align:2px}
+#leftPane #rackBar .rkOn .rkLabel:before {background:var(--tint)}
+#leftPane #rackBar .rkCharacter .rkLabel:before {border-radius:1px;transform:rotate(45deg);width:6px;height:6px}
+#leftPane #rackBar .rkChip .rkDial {font-size:12px;font-weight:500;padding-inline:6px;background:#0001;box-shadow:none}
+#leftPane #rackBar .rkExpanded .rkStrip {max-height:clamp(60px,20vh,174px)}
+#leftPane #rackBar .rkExpanded .rkChip .rkLabel {max-width:none}
+#leftPane #rackBar .rkChip button:hover {background:#ffffff0a;filter:none;box-shadow:none}
+#leftPane #rackBar .rkChip .rkMoving,#rackLibrary .rkCard .rkMoving {background:var(--accent);color:var(--ink)}

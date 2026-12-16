@@ -168,6 +168,14 @@
 
   // Shared controls and accessible monochrome icons
   const paths = {
+    tools:"M4 5h6m4 0h6M4 12h11m4 0h1M4 19h1m4 0h11M10 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0m5 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0M5 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0",
+    frame:"M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3M8 21H5q-2 0-2-2v-3M7 8h10v8H7z",
+    sample:"M2 13h4l3-8 5 14 3-8h5",
+    model:"M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10",
+    nib:"M4 20l3-11 9-5 4 4-5 9zM4 20l6-6m3-11 8 8M12 12a1.5 1.5 0 1 0-3 0 1.5 1.5 0 1 0 3 0",
+    expand:"M4 10V4h6m4 0h6v6M4 14v6h6m4 0h6v-6M9 15l6-6",
+    shrink:"M10 4v6H4m10-6v6h6M4 14h6v6m4 0v-6h6",
+    more:"M4 12a.7.7 0 1 1 1.4 0 .7.7 0 1 1-1.4 0m7.3 0a.7.7 0 1 1 1.4 0 .7.7 0 1 1-1.4 0m7.3 0a.7.7 0 1 1 1.4 0 .7.7 0 1 1-1.4 0",
     spark:"M10 2Q10 12 1 13Q10 14 10 23Q11 14 20 13Q11 12 10 2ZM19 2v6m-3-3h6",
     phone:"M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 19h2",
     nodes:"M3 4h6v6H3zM15 14h6v6h-6zM9 7h3v10h3",
@@ -179,7 +187,7 @@
     layers:"M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
     stop:"M5 5h14v14H5z",paste:"M8 5H4v16h16V5h-4M8 3h8v4H8zM8 12h8M8 16h5",
     focus:"M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5",
-    copy:"M8 8h12v13H8zM4 16V3h12",reuse:"M4 11a8 8 0 1 1 1 6M3 5v7h7",
+    copy:"M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2M15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2",reuse:"M4 11a8 8 0 1 1 1 6M3 5v7h7",
     download:"M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
     grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     filter:"M2 5h20l-8 9v5l-4 2v-7z",left:"M15 5l-7 7 7 7",right:"M9 5l7 7-7 7",
@@ -254,6 +262,9 @@
     for(const [id,key] of Object.entries({btnPrevImg:"left",btnNextImg:"right",btnSaveImg:"download",btnFullscreen:"zoom",btnRefreshHistory:"reuse",btnFilterFav:"star",btnStarCur:"star"})) {
       $(id).replaceChildren();icon($(id),key);
     }
+    for(const [id,glyph] of Object.entries({lora:"layers",res:"frame",sampler:"sample",model:"model",snapref:"copy"})){
+      icon($("dockBtn-"+id).querySelector(".dock-name"),glyph);
+    }
     $("closeSheet").onclick=()=>sheet.close();
     sheet.onclick=e=>{if(e.target===sheet) {
       const b=sheet.getBoundingClientRect();
@@ -312,8 +323,8 @@
     document.body.classList.toggle("calm",state.calm);
   }
   function setWidth(){
-    const w=state.leftWidth||innerWidth*.33;
-    document.documentElement.style.setProperty("--left-w",Math.round(Math.max(340,Math.min(760,w)))+"px");
+    const w=state.leftWidth||Math.max(440,innerWidth*.38);
+    document.documentElement.style.setProperty("--left-w",Math.round(Math.max(340,Math.min(960,w)))+"px");
   }
   function version(name) {
     const m=shortLoraName(name).match(/hgk[_ -]anima[_ -]v(\d+)([_-]mask)?/i);
@@ -347,17 +358,39 @@
     renderViewerAndHistory();
     if(follow)$("historyList").scrollTop=0;
   }
-  function receive(items){
-    const follow=following(),keys=new Set(items.map(imgKey));
-    // Start the selected frame before the thumbnail grid requests any images.
-    if(follow && items.length){
-      const url=frameUrl(items[0],state.original);
-      warmFrames.set(url,loadFrame(url));
-    }
-    recentRequest++;
-    updateRecent([...items,...recentImages.filter(im=>!keys.has(imgKey(im)))],follow,items.length);
+  function toggleSelect(item){
+    const key=imgKey(item);
+    if(chosen.has(key))chosen.delete(key);else chosen.add(key);
+    cards.get(key)?.classList.toggle("selected",chosen.has(key));
+    selectionUI();
   }
-  async function refreshRecent(first=false){
+  function selectionUI(){
+    $("selection").classList.toggle("hidden",!selecting&&!chosen.size);
+    $("downloadMany").textContent="下载 "+chosen.size;
+    $("downloadMany").disabled=!chosen.size;
+    $("filters").classList.toggle("active",!!(hours||styleFilter||selecting));
+  }
+  function revealLatest(){
+    setUnseen(0);
+    styleFilter="";hours=0;favOnly=false;
+    markStar($("btnFilterFav"),false);
+    $("btnFilterFav").classList.remove("active");
+    $("rightPane").classList.remove("wide");
+    selectionUI();
+  }
+  function receive(items){
+    if(!items.length)return;
+    // Our own result takes priority over browsing, including an open lightbox.
+    recentRequest++;
+    revealLatest();
+    const keys=new Set(items.map(imgKey));
+    const url=frameUrl(items[0],state.original);
+    warmFrames.set(url,loadFrame(url));
+    updateRecent([...items,...recentImages.filter(im=>!keys.has(imgKey(im)))],true,items.length);
+    const card=cards.get(imgKey(items[0]));
+    if(card)pulse(card,"just-created");
+  }
+  async function refreshRecent(first=false,completed=false){
     const id=++recentRequest;
     try{
       const r=await fetch("/studio/api/recent?limit=300",{cache:"no-store"});
@@ -368,7 +401,8 @@
       const known=new Set(recentImages.map(imgKey));
       let added=0;
       while(added<images.length&&!known.has(imgKey(images[added])))added++;
-      updateRecent(images,follow,added);
+      if(completed && added)revealLatest();
+      updateRecent(images,follow||(completed && added>0),added);
     }catch{showToast("刷新历史记录失败");}
   }
   function pulse(node,cls){
@@ -401,8 +435,8 @@
         const im=el("img"),tag=el("span","","hist-tag");
         im.alt=item.filename;im.draggable=false;im.loading="lazy";im.decoding="async";im.fetchPriority="low";
         const star=action("",e=>{e.stopPropagation();toggleFavorite(card.item);},"hist-star");
-        const copy=action("",e=>{e.stopPropagation();copyOriginal(card.item);},"hist-copy");
-        copy.title="复制原图";icon(copy,"copy");
+        const copy=action("",e=>{e.stopPropagation();copyPixels(card.item);},"hist-copy");
+        copy.title="复制图片，不含生成参数";icon(copy,"copy");
         star.title="收藏";card.append(im,star,copy,tag);
         card.draggable=true;
         card.ondragstart=e=>{draggedStudioItem=card.item;e.dataTransfer.setData("application/x-studio-image",JSON.stringify(card.item));};
@@ -535,11 +569,12 @@
     },350);
     showMainFrame(item,id,state.original,[list[idx-1],list[idx+1]]);
   }
-  async function originalPng(item){
+  async function clipboardPng(item){
     const response=await fetch(frameUrl(item,true));
     if(!response.ok)throw Error("读取原图失败");
     const blob=await response.blob();
-    if(blob.type==="image/png")return blob;
+    // Even a PNG from ComfyUI carries prompt/workflow chunks. Only pixels
+    // cross the clipboard boundary, never bytes from the source container.
     const bitmap=await createImageBitmap(blob);
     const canvas=el("canvas");
     try{
@@ -550,22 +585,22 @@
       png=>png?resolve(png):reject(Error("图片转换失败")),"image/png"));
   }
   let copyingImage=false;
-  async function copyOriginal(item){
+  async function copyPixels(item){
     if(!item)return showToast("请等图片加载完成");
     if(copyingImage)return;
     if(!navigator.clipboard?.write||!window.ClipboardItem){
-      return showToast("浏览器不支持直接复制，请在全屏原图上右键复制图片",4200);
+      return showToast("当前浏览器不支持复制纯图片",4200);
     }
     copyingImage=true;
-    const notice=setTimeout(()=>showToast("正在复制原图…",10000),300);
+    const notice=setTimeout(()=>showToast("正在复制图片…",10000),300);
     try{
       // Start the clipboard write during the user gesture, before the fetch resolves.
-      const png=originalPng(item);
+      const png=clipboardPng(item);
       png.catch(()=>{}); // A denied clipboard request may never consume the image.
       await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);
-      showToast("已复制原图");
+      showToast("已复制图片，已去除原图信息");
     }catch(error){
-      showToast(error.name==="NotAllowedError"?"请允许浏览器访问剪贴板，或在全屏原图上右键复制图片":"复制失败，请在全屏原图上右键复制图片",4200);
+      showToast(error.name==="NotAllowedError"?"请允许浏览器写入剪贴板":"图片转换失败，未复制原文件",4200);
     }finally{
       clearTimeout(notice);copyingImage=false;
     }
@@ -643,12 +678,11 @@
     $("btnFullscreen").onclick=()=>openOriginal(currentItem());
     $("focus").onclick=()=>{$("studioApp").classList.toggle("focus");};
     $("reuse").onclick=()=>{if(currentItem())importStudioHistoryItem(currentItem());};
-    $("copyImage").onclick=$("btnLbCopy").onclick=()=>copyOriginal(displayedItem());
+    $("copyImage").onclick=$("btnLbCopy").onclick=()=>copyPixels(displayedItem());
     $("moreImage").onclick=()=>{const item=displayedItem();if(item)imageMenu(item);};
     $("fresh").onclick=()=>{
-      setUnseen(0);styleFilter="";hours=0;favOnly=false;currentIndex=0;
-      markStar($("btnFilterFav"),false);$("btnFilterFav").classList.remove("active");
-      selectionUI();renderViewerAndHistory();$("historyList").scrollTop=0;
+      revealLatest();
+      updateRecent(recentImages,true,0);
     };
     $("layout").onclick=()=>{
       const c=$("rightPane").classList,d=c.contains("dual"),w=c.contains("wide");
@@ -1203,20 +1237,21 @@
       listEl.appendChild(row);
     });
 
+    $("speedSummary").textContent=state.loras.filter(r=>tagSpeed(r.name))
+      .map(r=>shortLoraName(r.name)+" · "+(r.enabled===false?"已关闭":Number(r.strength??1).toFixed(2))).join(" / ");
     updateLoraPromptHint();
     updateParamsSummary();
   }
 
   function updateLoraPromptHint() {
-    const { found, missing, ignored } = extractPromptLoras(fullPrompt());
+    const { missing, ignored } = extractPromptLoras(fullPrompt());
     const hint = $("loraPromptHint");
-    if (!found.length && !missing.length && !ignored.length) {
+    if (!missing.length && !ignored.length) {
       hint.classList.add("hidden");
       hint.textContent = "";
       return;
     }
     const parts = [];
-    if(found.length)parts.push("已同步 "+new Set(found.map(x=>x.name)).size+" 个标签");
     if (ignored.length) parts.push("加速以顶部选择为准，已忽略：" + ignored.join(", "));
     if (missing.length) parts.push("未找到: " + missing.join(", "));
     hint.textContent = parts.join(" · ");
@@ -1308,19 +1343,13 @@
 
     // Module header badges
     const loraBadge = $("loraSummaryBadge");
-    if (activeLoraCount === 0) {
-      loraBadge.textContent = "未启用";
-    } else if (activeLoraCount === 1) {
-      const first = Array.from(loraMap.values())[0];
-      loraBadge.textContent = `${shortLoraName(first.name)} · ${Number(first.strength).toFixed(2)}`;
-    } else {
-      loraBadge.textContent = `${activeLoraCount} 个启用`;
-    }
-    $("secCard-lora").classList.toggle("is-active", activeLoraCount > 0);
     const picks=[...loraMap.values()];
-    $("dockBtn-lora").querySelector(".dock-name").textContent=picks.length?version(picks[0].name)+(picks.length>1?" +"+(picks.length-1):""):"LoRA";
-    $("dockVal-lora").textContent=picks.length?Number(picks[0].strength).toFixed(2):"关";
-    $("dockBtn-lora").title=picks.map(p=>shortLoraName(p.name)+" · "+p.strength).join("\n")||"选择 LoRA";
+    const characters=picks.filter(p=>styleRack.isCharacter(p.name)).length;
+    const counts="普通 "+(picks.length-characters)+" · 角色 "+characters;
+    loraBadge.textContent=activeLoraCount ? counts : "未启用";
+    $("secCard-lora").classList.toggle("is-active", activeLoraCount > 0);
+    $("dockVal-lora").textContent=activeLoraCount ? activeLoraCount+" 个启用" : "添加";
+    $("dockBtn-lora").title=activeLoraCount ? [counts,...picks.map(p=>shortLoraName(p.name)+" · "+p.strength)].join("\n") : "选择 LoRA";
     $("dockBtn-lora").classList.toggle("has-val", activeLoraCount > 0);
 
     const modeMap = { "Character": "仅角色", "Character & Style": "角色+画风", "Style": "仅画风", "Mix": "混合" };
@@ -1764,13 +1793,13 @@
     scope:()=>modelFamily()?"moss":state.mode==="ckpt"?"checkpoint":/anima/i.test(state.unet)?"anima":"other",
     short:shortLoraName,
     openLibrary:()=>{state.activePanel="lora";syncDockUI();saveState();},
-    apply:applyStyleRows,notify:showToast,
+    apply:applyStyleRows,notify:showToast,onClassify:updateParamsSummary,
   });
 
   const kj = window.createStudioTools({
     state:()=>state, caps:()=>bootstrap?.kj, storageId:"StudioMossRefWeight",
     isMoss:()=>state.mode!=="ckpt" && !!mossKind(state.unet),
-    editor:()=>activeTab==="pos"?$("promptEditor"):null,
+    editor:()=>activeTab==="pos"?lastField():null,
     current:()=>displayedItem(),
     imageUrl,
   });
@@ -2207,7 +2236,7 @@
       pulse($("statusBadge"),"success");
       if(state.chime)ring();
       if(images.length)publishOutputs(job,images);
-      else if(!published.has(job))refreshRecent(false);
+      else if(!published.has(job))refreshRecent(false,true);
     }
     syncQueue();pump();
   }
@@ -2302,7 +2331,8 @@
       };
     } catch {ready=false;}
   }
-  const cleanTags=text=>text.replace(/(^|[,\n])[ \t]*⦸[^,\n]*(?=,|\n|$)/g,"$1").replace(/,[ \t]*(?=,|$)/gm,"").replace(/^[ \t]*,[ \t]*/gm,"").trim();
+  const cleanTags=text=>Array.from(kj.tokens(text),t=>t.raw.trimStart().startsWith("⦸")?"":t.raw).join("")
+    .replace(/[,，][ \t]*(?=[,，]|$)/gm,"").replace(/^[ \t]*[,，][ \t]*/gm,"").trim();
   function fullPrompt(){
     let txt=cleanTags(state.posPrompt);
     const prefix=state.prefix.trim().replace(/[,\s]+$/,""), suffix=state.suffix.trim().replace(/^[,\s]+/,"");
@@ -2330,16 +2360,33 @@
       const q=$("searchBox").classList.contains("hidden")?"":$("findText").value.toLowerCase();
       function paintField(ed,layer){
         const frag=document.createDocumentFragment();
-        for(const token of ed.value.split(/([,，\n])/)){
+        for(const part of kj.tokens(ed.value)){
+          const token=part.raw;
           const raw=token.trim(),key=tagKey(token);
           if(!raw||raw===","||raw==="，"){frag.append(token);continue;}
           const info=dict.get(key);
-          const cls=raw.startsWith("⦸")?"off":/^<lora:/i.test(raw)?"lora":/:\s*[-+.\d]+\)$/.test(raw)?"weight":
+          const cls=raw.startsWith("⦸")?"off":/^<lora:/i.test(raw)?"lora":part.weight!=null?"weight":
             raw.startsWith("@")||info?.cat==="1"?"artist":info?.cat==="4"?"person":key.split(/\s+/).length>6?"prose":"";
           const n=el("span",token,cls);
           n.dataset.tag=key;
           if(cls==="lora")colorLora(n,token);
-          if(cls!=="off"){
+          if(cls==="weight"){
+            n.classList.add(part.weight<0?"negative":part.weight<1?"soft":"strong");
+            // Match the textarea character for character, including Chinese punctuation.
+            n.replaceChildren("(");
+            for(const word of part.phrase.split(/([,，\r\n])/)){
+              if(!word.trim() || /^[，,]$/.test(word)){n.append(word);continue;}
+              const child=el("span",word);
+              const tag=tagKey(word);
+              child.dataset.tag=tag;
+              n.append(child);
+              if(ready&&tag.length<90&&!asked.has(tag)){asked.add(tag);unknown.push(tag);}
+              if(seen.has(tag)){dup++;child.classList.add("dup");}
+              seen.add(tag);
+            }
+            n.append(el("span",token.slice(part.phrase.length+1),"weight-value"));
+          }
+          if(cls!=="off" && cls!=="weight"){
             if(seen.has(key)){dup++;n.classList.add("dup");}seen.add(key);
             if(cls!=="lora"&&ready&&key.length<90&&!asked.has(key)){asked.add(key);unknown.push(key);}
             let depth=0;
@@ -2360,7 +2407,34 @@
       $("pin").classList.toggle("active",!!(state.prefix||state.suffix));
     });
   }
+  function toggleWriting(){
+    const open=$("studioApp").classList.toggle("writing");
+    const button=$("expandPrompt");
+    button.setAttribute("aria-pressed",String(open));
+    button.title=open?"恢复画室布局 · Esc":"展开提示词编辑区";
+    icon(button,open?"shrink":"expand");
+    if(open && state.activePanel)toggleDockPanel(state.activePanel);
+    hideAutocomplete();
+    fitPromptFields();
+    if(open)lastField().focus({preventScroll:true});
+  }
+  let lastEditor=null;
+  function lastField(){
+    return activeTab==="pos" && lastEditor===$("prefixEditor") && !$("prefixArea").hidden
+      ? lastEditor : $("promptEditor");
+  }
   function bindEditor(){
+    $("expandPrompt").onmousedown=e=>e.preventDefault();
+    $("expandPrompt").onclick=toggleWriting;
+    for(const input of [$("prefixEditor"),$("promptEditor")]){
+      input.addEventListener("focus",()=>{lastEditor=input;});
+    }
+    window.addEventListener("keydown",e=>{
+      if(e.key!=="Escape"||e.isComposing||e.defaultPrevented||!$("studioApp").classList.contains("writing"))return;
+      if(document.querySelector("dialog[open]")||!$("lightbox").classList.contains("hidden")
+        ||!$("acPopup").classList.contains("hidden")||!$("ctxMenu").classList.contains("hidden"))return;
+      e.preventDefault();e.stopImmediatePropagation();toggleWriting();
+    },true);
     const ed=$("promptEditor"), layer=$("pigment"), tip=$("tagTip");
     $("promptScroll").addEventListener("scroll",()=>tip.classList.add("hidden"),{passive:true});
     ed.addEventListener("mousemove",e=>{
@@ -2740,16 +2814,13 @@
   /* Double-Click Full Tag Selection & Weight Adjustment */
   function getTagBoundsAt(text, pos) {
     if (!text) return null;
-    let i = Math.max(0, Math.min(pos, text.length));
-    const separator=c=>/[,，\r\n]/.test(c);
-    if(i>0 && (i===text.length || separator(text[i])) && !separator(text[i-1]))i--;
-    if(separator(text[i]))return null;
-    let start=i,end=i;
-    while(start>0 && !separator(text[start-1]))start--;
-    while(end<text.length && !separator(text[end]))end++;
-    while (start < end && (text[start] === " " || text[start] === "\t")) start += 1;
-    while (end > start && (text[end - 1] === " " || text[end - 1] === "\t")) end -= 1;
-    return start < end ? { start, end } : null;
+    for(const {raw,start,end} of kj.tokens(text)){
+      if(start>pos)break;
+      if(end<pos||!raw.trim()||/^[,，\r\n]$/.test(raw))continue;
+      const from=start+raw.length-raw.trimStart().length,to=start+raw.trimEnd().length;
+      if(pos>=from && pos<=to)return {start:from,end:to};
+    }
+    return null;
   }
 
   function saveEditorText(nextVal,ed=$("promptEditor")) {
@@ -2779,7 +2850,7 @@
       updated="<lora:"+lm[1]+":"+wStr+(lm[3]===undefined?"":":"+lm[3])+">";
     } else {
       if(/<lora:/i.test(raw))return showToast("请单独选择普通标签");
-      updated=kj.weightText(target,delta,reset?1:exact);
+      updated=kj.adjustSelection(target,delta,reset?1:exact);
     }
     ed.setRangeText(updated,target.start,target.end,"select");
     ed.focus({preventScroll:true});
@@ -2813,7 +2884,7 @@
     });
     window.addEventListener("mousemove", (e) => {
       if (!dragging) return;
-      const w = Math.max(340, Math.min(760, e.clientX));
+      const w = Math.max(340, Math.min(960,innerWidth*.62,e.clientX));
       state.leftWidth = w;
       document.documentElement.style.setProperty("--left-w", `${w}px`);
     });
@@ -2890,19 +2961,21 @@
     });
 
     // Right-click floating context toolbar
-    ed.addEventListener("contextmenu", (e) => {
+    let ctxField=ed;
+    for(const input of [ed,$("prefixEditor")])input.addEventListener("contextmenu", (e) => {
+      ctxField=input;
       e.preventDefault();
       hideAutocomplete();
-      if ((ed.selectionStart || 0) === (ed.selectionEnd || 0)) {
-        const b = getTagBoundsAt(ed.value, ed.selectionStart || 0);
-        if (b) ed.setSelectionRange(b.start, b.end);
+      if ((ctxField.selectionStart || 0) === (ctxField.selectionEnd || 0)) {
+        const b = getTagBoundsAt(ctxField.value, ctxField.selectionStart || 0);
+        if (b) ctxField.setSelectionRange(b.start, b.end);
       }
       showCtxMenu(e.clientX, e.clientY);
     });
 
     $("ctxMenu").addEventListener("mousedown", (e) => e.preventDefault());
     $("ctxCopy").onclick = async () => {
-      const sel = ed.value.slice(ed.selectionStart || 0, ed.selectionEnd || 0);
+      const sel = ctxField.value.slice(ctxField.selectionStart || 0, ctxField.selectionEnd || 0);
       if (!sel) return showToast("没有选中的文字");
       try {
         await navigator.clipboard.writeText(sel);
@@ -2914,15 +2987,15 @@
       hideCtxMenu();
     };
     $("ctxCut").onclick = async () => {
-      const s = ed.selectionStart || 0;
-      const ePos = ed.selectionEnd || 0;
-      const sel = ed.value.slice(s, ePos);
+      const s = ctxField.selectionStart || 0;
+      const ePos = ctxField.selectionEnd || 0;
+      const sel = ctxField.value.slice(s, ePos);
       if (!sel) return showToast("没有选中的文字");
       try { await navigator.clipboard.writeText(sel); } catch (_) { document.execCommand("copy"); }
-      const nextVal = ed.value.slice(0, s) + ed.value.slice(ePos);
-      ed.value = nextVal;
-      ed.setSelectionRange(s, s);
-      saveEditorText(nextVal);
+      const nextVal = ctxField.value.slice(0, s) + ctxField.value.slice(ePos);
+      ctxField.value = nextVal;
+      ctxField.setSelectionRange(s, s);
+      saveEditorText(nextVal,ctxField);
       hideCtxMenu();
       showToast("已剪切");
     };
@@ -2931,12 +3004,12 @@
         const rawClip = await navigator.clipboard.readText();
         const clip = rawClip ? rawClip.replace(/\r\n?/g, "\n") : "";
         if (!clip) return showToast("剪贴板为空");
-        const s = ed.selectionStart || 0;
-        const ePos = ed.selectionEnd || 0;
-        const nextVal = ed.value.slice(0, s) + clip + ed.value.slice(ePos);
-        ed.value = nextVal;
-        ed.setSelectionRange(s + clip.length, s + clip.length);
-        saveEditorText(nextVal);
+        const s = ctxField.selectionStart || 0;
+        const ePos = ctxField.selectionEnd || 0;
+        const nextVal = ctxField.value.slice(0, s) + clip + ctxField.value.slice(ePos);
+        ctxField.value = nextVal;
+        ctxField.setSelectionRange(s + clip.length, s + clip.length);
+        saveEditorText(nextVal,ctxField);
         hideAutocomplete();
         if (activeTab === "pos") {
           updateLoraPromptHint();
@@ -2948,15 +3021,15 @@
       }
       hideCtxMenu();
     };
-    $("ctxWeightUp").onclick = () => adjustWeightInEditor(0.1, false);
-    $("ctxWeightDown").onclick = () => adjustWeightInEditor(-0.1, false);
-    $("ctxWeightNegative").onclick = () => adjustWeightInEditor(0,false,ed,-1);
-    $("ctxWeightReset").onclick = () => { adjustWeightInEditor(0, true); hideCtxMenu(); };
+    $("ctxWeightUp").onclick = () => adjustWeightInEditor(0.1, false,ctxField);
+    $("ctxWeightDown").onclick = () => adjustWeightInEditor(-0.1, false,ctxField);
+    $("ctxWeightNegative").onclick = () => adjustWeightInEditor(0,false,ctxField,-1);
+    $("ctxWeightReset").onclick = () => { adjustWeightInEditor(0, true,ctxField); hideCtxMenu(); };
 
     document.addEventListener("mousedown", (e) => {
       if (!$("ctxMenu").contains(e.target)) hideCtxMenu();
     });
-    ed.addEventListener("input", hideCtxMenu);
+    for(const input of [ed,$("prefixEditor")])input.addEventListener("input", hideCtxMenu);
 
     $("chkEnterGen").onchange = (e) => {
       state.enterToGen = e.target.checked;
@@ -3358,7 +3431,7 @@
          &&!e.defaultPrevented&&!e.isComposing&&!document.activeElement?.isContentEditable
          &&!window.getSelection()?.toString()&&displayedItem()){
         e.preventDefault();
-        if(!e.repeat)copyOriginal(displayedItem());
+        if(!e.repeat)copyPixels(displayedItem());
         return;
       }
       if(e.key==="Tab"&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&$("lightbox").classList.contains("hidden")&&
@@ -3807,7 +3880,7 @@
     return meta;
   }
 
-  function applyImportedMeta(meta) {
+  function applyImportedMeta(meta, fromDrop) {
     rememberMoss();
     const importedParts = [];
     const importedModel=bootstrap && meta.mode==="auto" && meta.unet && resolveFromList(bootstrap.unets,meta.unet);
@@ -3837,7 +3910,11 @@
       state.negPrompt = meta.negPrompt;
       importedParts.push("负面提示词");
     }
-    if (meta.seed !== undefined && meta.seed !== "") {
+    if (fromDrop) {
+      state.seed="";
+      state.locked=lockSeed=false;
+      importedParts.push("随机种子");
+    } else if (meta.seed !== undefined && meta.seed !== "") {
       state.seed = String(meta.seed);
       state.locked=lockSeed=true;
       importedParts.push(`种子 ${state.seed}`);
@@ -3904,7 +3981,7 @@
     showToast(msg, 4500);
   }
 
-  async function importImageFileMeta(file) {
+  async function importImageFileMeta(file, fromDrop=false) {
     if (!file) return;
     try {
       const buf = await file.arrayBuffer();
@@ -3938,20 +4015,20 @@
         showToast("已读取到图片备注，但未能识别出标准生成参数格式", 3800);
         return;
       }
-      applyImportedMeta(meta);
+      applyImportedMeta(meta,fromDrop);
     } catch (err) {
       showToast("解析图片信息失败: " + (err && err.message ? err.message : String(err)), 3800);
     }
   }
 
-  async function importStudioHistoryItem(item) {
+  async function importStudioHistoryItem(item, fromDrop=false) {
     if (!item || !item.filename) return;
     try {
       showToast("正在读取原图生成信息…", 1800);
       const resp = await fetch(imageUrl(item), { cache: "no-store" });
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       const blob = await resp.blob();
-      await importImageFileMeta(blob);
+      await importImageFileMeta(blob,fromDrop);
     } catch (err) {
       showToast("读取历史原图失败: " + (err && err.message ? err.message : String(err)), 3500);
     }
@@ -4024,7 +4101,7 @@
       if (studioItem) {
         const droppedCard = e.target && e.target.closest ? e.target.closest(".hist-card") : null;
         if (droppedCard && droppedCard.dataset.key === imgKey(studioItem)) return;
-        importStudioHistoryItem(studioItem);
+        importStudioHistoryItem(studioItem,true);
         return;
       }
 
@@ -4037,7 +4114,7 @@
         showToast("请拖入 PNG / WebP 原图文件来导入生成信息", 3000);
         return;
       }
-      importImageFileMeta(img);
+      importImageFileMeta(img,true);
     });
   }
 
